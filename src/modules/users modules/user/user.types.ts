@@ -1,4 +1,4 @@
-import type {} from 'express-session';
+import type {} from '../../../shared/interfaces/express.js';
 import type { HydratedDocument, Types } from 'mongoose';
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE';
@@ -71,35 +71,3 @@ export interface VerifyQuery {
   email?: string;
 }
 
-export interface SessionUser {
-  _id: Types.ObjectId | string;
-}
-
-export interface SessionSignupData {
-  name: string;
-  email: string;
-  password: string;
-  referredBy: string | null;
-}
-
-export const HttpStatus = {
-  OK: 200,
-  CREATED: 201,
-  BAD_REQUEST: 400,
-  UNAUTHORIZED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  INTERNAL_SERVER_ERROR: 500,
-} as const;
-
-export type HttpStatusCode = (typeof HttpStatus)[keyof typeof HttpStatus];
-
-declare module 'express-session' {
-  interface SessionData {
-    user?: SessionUser | null | undefined;
-    userOtp?: string | null | undefined;
-    userData?: SessionSignupData | null | undefined;
-    message?: string | null | undefined;
-    status?: string | null | undefined;
-  }
-}

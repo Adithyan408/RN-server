@@ -5,17 +5,8 @@ import {
   type Profile,
   type VerifyCallback,
 } from 'passport-google-oauth20';
-// @ts-expect-error -- ../models/userSchema.js has not been created yet
-import User from '../models/userSchema.js';
-
-declare global {
-  namespace Express {
-    interface User {
-      id: string;
-      isBlocked?: boolean;
-    }
-  }
-}
+import User from '../modules/users modules/user/user.model.js';
+import type {} from '../shared/interfaces/express.js';
 
 passport.use(
   new GoogleStrategy(
@@ -34,10 +25,15 @@ passport.use(
         let user = await User.findOne({ googleId: profile.id });
 
         if (!user) {
+          const email = profile.emails?.[0]?.value;
+          if (!email) {
+            return done(new Error('Google account email is unavailable'));
+          }
+
           user = await User.create({
             googleId: profile.id,
             name: profile.displayName,
-            email: profile.emails?.[0]?.value,
+            email,
           });
         }
 

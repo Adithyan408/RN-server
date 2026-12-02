@@ -1,61 +1,26 @@
 import '../../../config/env.js';
 import bcrypt from 'bcrypt';
 import type { NextFunction, Request, Response } from 'express';
-import nodemailer from 'nodemailer';
 import passport from '../../../config/passport.js';
-import { userRepository } from './user.repository.js';
+import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { extractSessionUserId } from '../../../shared/utils/session.js';
 import {
-  HttpStatus,
-  type LoginBody,
-  type OtpVerifyBody,
-  type ResendOtpBody,
-  type SignupBody,
-  type VerifyQuery,
+  generateOtp,
+  securePassword,
+  sendVerificationEmail,
+} from '../../../shared/utils/verify.js';
+import { userRepository } from './user.repository.js';
+import type {
+  LoginBody,
+  OtpVerifyBody,
+  ResendOtpBody,
+  SignupBody,
+  VerifyQuery,
 } from './user.types.js';
 // @ts-expect-error -- pending coupon model migration
 import Coupon from '../../models/couponSchema.js';
 // @ts-expect-error -- pending referral reward model migration
 import ReferralReward from '../../models/referalSchema.js';
-
-const securePassword = async (password: string): Promise<string> => {
-  return bcrypt.hash(password, 10);
-};
-
-const generateOtp = (): string => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-};
-
-const sendVerificationEmail = async (
-  name: string,
-  email: string,
-  otp: string,
-): Promise<boolean> => {
-  try {
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      port: 587,
-      secure: false,
-      requireTLS: true,
-      auth: {
-        user: process.env.NODEMAILER_EMAIL,
-        pass: process.env.NODEMAILER_PASSWORD,
-      },
-    });
-
-    const info = await transporter.sendMail({
-      from: process.env.NODEMAILER_EMAIL,
-      to: email,
-      subject: 'Verify your ReadNest account',
-      text: `Hello ${name}, your OTP is ${otp}`,
-      html: `<p>Hello <strong>${name}</strong>, your OTP is <b>${otp}</b>.</p>`,
-    });
-
-    return info.accepted.length > 0;
-  } catch (error) {
-    console.error('Error sending verification email:', error);
-    return false;
-  }
-};
 
 export const notfound = async (_req: Request, res: Response): Promise<void> => {
   try {
@@ -221,7 +186,7 @@ export const otpVerify = async (req: Request, res: Response): Promise<void> => {
     }
 
     const userData = req.session.userData;
-    if (!userData) {
+    if (!userData || !userData.name || !userData.password) {
       res.status(HttpStatus.BAD_REQUEST).json({
         success: false,
         message: 'Session expired. Please sign up again.',
@@ -372,7 +337,7 @@ export const profileLoad = async (req: Request, res: Response): Promise<void> =>
   try {
     const message = req.session.message;
     const status = req.session.status;
-    const userId = req.session?.user?._id;
+    const userId = extractSessionUserId(req.session?.user);
     if (!userId) {
       res.redirect('/login');
       return;
