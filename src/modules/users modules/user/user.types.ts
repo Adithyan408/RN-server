@@ -36,6 +36,18 @@ export type UserLean = IUser & {
   _id: Types.ObjectId;
 };
 
+export interface IReferralReward {
+  referrerId: Types.ObjectId;
+  referredUserId: Types.ObjectId;
+  couponCode: string;
+  discount: number;
+  used: boolean;
+  createdAt?: Date;
+  usedAt?: Date;
+}
+
+export type ReferralRewardDocument = HydratedDocument<IReferralReward>;
+
 export interface CreateUserInput {
   name: string;
   email: string;

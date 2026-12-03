@@ -5,6 +5,12 @@ export interface OfferConfig {
   endDate?: Date | string | null | undefined;
 }
 
+export interface LegacyOfferEntity {
+  offer?: number | undefined;
+  offerStart?: Date | string | null | undefined;
+  offerEnd?: Date | string | null | undefined;
+}
+
 /** Returns the active percentage discount if the offer is currently valid, otherwise 0. */
 export const getActiveOfferDiscount = (
   offer: OfferConfig | null | undefined,
@@ -38,4 +44,39 @@ export const calculateBestOfferPrice = (
     offerPrice,
     finalPrice: offerPrice ?? regularPrice,
   };
+};
+
+export const getActiveProductOffer = (product: LegacyOfferEntity | null | undefined): number => {
+  if (!product || !product.offer || product.offer <= 0) return 0;
+
+  const now = new Date();
+  const start = product.offerStart ? new Date(product.offerStart) : null;
+  const end = product.offerEnd ? new Date(product.offerEnd) : null;
+
+  const validStart = start instanceof Date && !Number.isNaN(start.getTime());
+  const validEnd = end instanceof Date && !Number.isNaN(end.getTime());
+
+  if (!validStart && !validEnd) return product.offer;
+  if (validStart && !validEnd && start) return now >= start ? product.offer : 0;
+  if (!validStart && validEnd && end) return now <= end ? product.offer : 0;
+  if (start && end && now >= start && now <= end) return product.offer;
+
+  return 0;
+};
+
+export const getActiveCategoryOffer = (
+  category: LegacyOfferEntity | null | undefined,
+): number => {
+  if (!category || !category.offer || category.offer <= 0) return 0;
+
+  const now = new Date();
+  const start = category.offerStart ? new Date(category.offerStart) : null;
+  const end = category.offerEnd ? new Date(category.offerEnd) : null;
+
+  if (!start && !end) return category.offer;
+  if (start && !end) return now >= start ? category.offer : 0;
+  if (!start && end) return now <= end ? category.offer : 0;
+  if (start && end && now >= start && now <= end) return category.offer;
+
+  return 0;
 };

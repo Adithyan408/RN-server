@@ -31,12 +31,9 @@ import type {
   SavePaymentMethodBody,
   VerifyRazorpayBody,
 } from './payment.types.js';
-// @ts-expect-error -- pending admin coupon model migration
-import Coupon from '../../models/couponSchema.js';
-// @ts-expect-error -- pending coupon usage model migration
-import couponUsage from '../../models/couponUsage.js';
-// @ts-expect-error -- pending referral reward model migration
-import ReferralReward from '../../models/referalSchema.js';
+import Coupon from '../../admin modules/coupon/coupon.model.js';
+import couponUsage from '../../admin modules/coupon/couponUsage.model.js';
+import ReferralReward from '../user/referralReward.model.js';
 
 const razorpay = new Razorpay({
   key_id: process.env.RAZO_API_KEY ?? '',

@@ -20,6 +20,11 @@ export interface SessionSignupData {
   referredBy?: string | null | undefined;
 }
 
+export interface SessionStatusMessage {
+  type: string;
+  message: string;
+}
+
 export interface BreadcrumbItem {
   name: string;
   url: string;
@@ -47,7 +52,7 @@ declare module 'express-session' {
     payableAmount?: number | null | undefined;
     appliedCoupon?: string | null | undefined;
     message?: string | null | undefined;
-    status?: string | null | undefined;
+    status?: string | SessionStatusMessage | null | undefined;
   }
 }
 
@@ -62,6 +67,7 @@ declare global {
     interface Locals {
       user?: object | null | undefined;
       breadcrumbs?: BreadcrumbItem[] | undefined;
+      cartCount?: number | undefined;
     }
   }
 }

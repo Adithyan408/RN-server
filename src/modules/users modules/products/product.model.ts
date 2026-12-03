@@ -8,9 +8,27 @@ const productSchema = new Schema<IProduct>(
       required: true,
       trim: true,
     },
+    productNumber: {
+      type: Schema.Types.Mixed,
+    },
     author: {
       type: String,
       trim: true,
+    },
+    authorDescription: {
+      type: String,
+    },
+    publisher: {
+      type: String,
+    },
+    yearOfPublishing: {
+      type: Schema.Types.Mixed,
+    },
+    pages: {
+      type: Schema.Types.Mixed,
+    },
+    isbnNumber: {
+      type: String,
     },
     description: {
       type: String,
@@ -26,6 +44,10 @@ const productSchema = new Schema<IProduct>(
     regularPrice: {
       type: Number,
       required: true,
+      min: 0,
+    },
+    salePrice: {
+      type: Number,
       min: 0,
     },
     productImage: {

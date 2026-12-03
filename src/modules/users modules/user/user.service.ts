@@ -17,10 +17,8 @@ import type {
   SignupBody,
   VerifyQuery,
 } from './user.types.js';
-// @ts-expect-error -- pending coupon model migration
-import Coupon from '../../models/couponSchema.js';
-// @ts-expect-error -- pending referral reward model migration
-import ReferralReward from '../../models/referalSchema.js';
+import Coupon from '../../admin modules/coupon/coupon.model.js';
+import ReferralReward from './referralReward.model.js';
 
 export const notfound = async (_req: Request, res: Response): Promise<void> => {
   try {
@@ -217,6 +215,7 @@ export const otpVerify = async (req: Request, res: Response): Promise<void> => {
           referralCoupon = await Coupon.create({
             code: 'SPECIAL10',
             discount: 10,
+            start: new Date(),
             expiry: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
             minPurchase: 0,
             maxDiscount: null,
@@ -299,33 +298,34 @@ export const otpResend = async (req: Request, res: Response): Promise<void> => {
 };
 
 export const authGoogle = (req: Request, res: Response, next: NextFunction): void => {
+  const clientUrl = (process.env.CLIENT_URL ?? 'http://localhost:5173').replace(/\/$/, '');
   const authenticate = passport.authenticate(
     'google',
     (err: unknown, user: Express.User | false | undefined, info?: { message?: string }) => {
       if (err) {
         console.error('Google Auth Error:', err);
-        res.redirect('/signup');
+        res.redirect(`${clientUrl}/signup`);
         return;
       }
       if (!user) {
         if (info?.message) {
           req.session.message = info.message;
-          res.redirect('/login');
+          res.redirect(`${clientUrl}/login?error=${encodeURIComponent(info.message)}`);
           return;
         }
-        res.redirect('/signup');
+        res.redirect(`${clientUrl}/signup`);
         return;
       }
 
       req.logIn(user, (loginErr: unknown) => {
         if (loginErr) {
           console.error('Login Error:', loginErr);
-          res.redirect('/signup');
+          res.redirect(`${clientUrl}/signup`);
           return;
         }
         const userWithMongoId = user as Express.User & { _id?: string };
         req.session.user = { _id: userWithMongoId._id ?? user.id };
-        res.redirect('/');
+        res.redirect(`${clientUrl}/`);
       });
     },
   ) as (req: Request, res: Response, next: NextFunction) => void;

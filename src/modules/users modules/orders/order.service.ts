@@ -10,8 +10,7 @@ import { extractSessionUserId } from '../../../shared/utils/session.js';
 import { productRepository } from '../products/product.repository.js';
 import { orderRepository } from './order.repository.js';
 import type { OrderSearchQuery, ReturnOrderBody } from './order.types.js';
-// @ts-expect-error -- pending admin coupon model migration
-import Coupon from '../../models/couponSchema.js';
+import Coupon from '../../admin modules/coupon/coupon.model.js';
 
 interface CouponLike {
   minPurchase: number;

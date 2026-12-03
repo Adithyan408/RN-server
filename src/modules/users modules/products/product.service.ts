@@ -15,8 +15,7 @@ import type {
   ProcessedProduct,
   ProductDetailsView,
 } from './product.types.js';
-// @ts-expect-error -- pending admin banner model migration
-import Banner from '../../models/bannerSchema.js';
+import Banner from '../../admin modules/banner/banner.model.js';
 
 export const homeLoad = async (req: Request, res: Response): Promise<void> => {
   try {

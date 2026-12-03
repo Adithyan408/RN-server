@@ -1,47 +1,43 @@
-import type { HydratedDocument, Types } from 'mongoose';
+import type { HydratedDocument } from 'mongoose';
 import type { ICart, ICartItem, IInactiveCartItem } from '../../modules/users modules/cart/cart.types.js';
-
-interface PopulatedCartProduct {
-  _id: Types.ObjectId;
-  isListed?: boolean;
-  stock?: number;
-}
+import Category from '../../modules/users modules/categories/category.model.js';
+import Product from '../../modules/users modules/products/product.model.js';
 
 /**
- * Filters out missing/unlisted/out-of-stock products from a populated cart document
- * and moves them to `inactiveItems`, persisting changes when needed.
+ * Filters out deleted, unlisted, or out-of-stock products from a cart document
+ * and moves them into `inactiveItems` with a reason.
  */
-export const normalizeCart = async (cartDoc: HydratedDocument<ICart>): Promise<void> => {
-  const validItems: ICartItem[] = [];
-  const inactiveItems: IInactiveCartItem[] = [...(cartDoc.inactiveItems ?? [])];
-  let modified = false;
+export const normalizeCart = async (cart: HydratedDocument<ICart>): Promise<void> => {
+  const activeItems: ICartItem[] = [];
+  const inactiveItems: IInactiveCartItem[] = [];
 
-  for (const item of cartDoc.items) {
-    const product = item.productId as unknown as PopulatedCartProduct | null;
+  for (const item of cart.items) {
+    const productId =
+      typeof item.productId === 'object' && item.productId !== null && '_id' in item.productId
+        ? (item.productId as { _id: ICartItem['productId'] })._id
+        : item.productId;
 
-    if (!product || product.isListed === false || (product.stock ?? 0) <= 0) {
-      modified = true;
-      if (product?._id) {
-        inactiveItems.push({
-          productId: product._id,
-          quantity: item.quantity,
-          reason: !product ? 'Unavailable' : (product.stock ?? 0) <= 0 ? 'Out of stock' : 'Unlisted',
-        });
-      }
+    const product = await Product.findById(productId);
+    if (!product) {
+      inactiveItems.push({ productId, quantity: item.quantity, reason: 'deleted' });
       continue;
     }
 
-    if (item.quantity > (product.stock ?? 0)) {
-      modified = true;
-      item.quantity = product.stock ?? 1;
+    const category = await Category.findOne({
+      categoryName: product.category,
+    });
+
+    if (product.isListed === false || category?.isListed === false) {
+      inactiveItems.push({ productId, quantity: item.quantity, reason: 'blocked' });
+    } else if (product.stock <= 0) {
+      inactiveItems.push({ productId, quantity: item.quantity, reason: 'out-of-stock' });
+    } else {
+      activeItems.push({ productId, quantity: item.quantity });
     }
-
-    validItems.push(item);
   }
 
-  if (modified) {
-    cartDoc.items = validItems;
-    cartDoc.inactiveItems = inactiveItems;
-    await cartDoc.save();
-  }
+  cart.items = activeItems;
+  cart.inactiveItems = inactiveItems;
+
+  await cart.save();
 };

@@ -9,11 +9,18 @@ export interface IProductOffer {
 
 export interface IProduct {
   productName: string;
-  author?: string;
-  description?: string;
+  productNumber?: string | number | undefined;
+  author?: string | undefined;
+  authorDescription?: string | undefined;
+  publisher?: string | undefined;
+  yearOfPublishing?: number | string | undefined;
+  pages?: number | string | undefined;
+  isbnNumber?: string | undefined;
+  description?: string | undefined;
   category: string;
-  language?: string;
+  language?: string | undefined;
   regularPrice: number;
+  salePrice?: number | undefined;
   productImage: string[];
   stock: number;
   isListed: boolean;

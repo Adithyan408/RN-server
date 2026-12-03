@@ -1,6 +1,26 @@
 import type { NextFunction, Request, Response } from 'express';
 import User from '../modules/users modules/user/user.model.js';
+import { HttpStatus } from '../shared/constants/httpStatus.js';
+import { wantsJson } from '../shared/utils/request.js';
 import { extractSessionUserId } from '../shared/utils/session.js';
+
+const rejectUnauthenticated = (
+  req: Request,
+  res: Response,
+  redirectPath: string,
+  message: string,
+): void => {
+  if (wantsJson(req)) {
+    res.status(HttpStatus.UNAUTHORIZED).json({
+      success: false,
+      authenticated: false,
+      message,
+      redirectTo: redirectPath,
+    });
+    return;
+  }
+  res.redirect(redirectPath);
+};
 
 export const userAuth = async (
   req: Request,
@@ -10,7 +30,7 @@ export const userAuth = async (
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.redirect('/login');
+      rejectUnauthenticated(req, res, '/login', 'Authentication required');
       return;
     }
 
@@ -18,7 +38,12 @@ export const userAuth = async (
 
     if (!user || user.isBlocked) {
       req.session.destroy(() => {
-        res.redirect('/login');
+        rejectUnauthenticated(
+          req,
+          res,
+          '/login',
+          user?.isBlocked ? 'User is Blocked by Admin' : 'Authentication required',
+        );
       });
       return;
     }
@@ -26,7 +51,7 @@ export const userAuth = async (
     next();
   } catch (err) {
     console.log('Auth error:', err);
-    res.redirect('/login');
+    rejectUnauthenticated(req, res, '/login', 'Authentication failed');
   }
 };
 
@@ -37,7 +62,7 @@ export const adminAuth = async (
 ): Promise<void> => {
   try {
     if (!req.session.admin || !req.session.adminData) {
-      res.redirect('/admin/login');
+      rejectUnauthenticated(req, res, '/admin/login', 'Admin authentication required');
       return;
     }
 
@@ -47,13 +72,21 @@ export const adminAuth = async (
     });
 
     if (!admin) {
-      res.redirect('/admin/login');
+      rejectUnauthenticated(req, res, '/admin/login', 'Admin authentication required');
       return;
     }
 
     next();
   } catch (error) {
     console.error('Admin Auth Error:', error);
+    if (wantsJson(req)) {
+      res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
+        success: false,
+        message: 'Admin authentication error',
+        redirectTo: '/admin/pageerror',
+      });
+      return;
+    }
     res.redirect('/pageerror');
   }
 };
