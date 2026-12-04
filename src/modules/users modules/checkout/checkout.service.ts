@@ -61,6 +61,7 @@ export const getCheckout = async (req: Request, res: Response): Promise<void> =>
           await Promise.all(
             cartData.items.map(async (item) => {
               const p = item.productId;
+              if (!p) return null;
               const pricing = await calculateCheckoutItemPricing(p);
 
               if (pricing.unavailable) return null;
@@ -68,7 +69,7 @@ export const getCheckout = async (req: Request, res: Response): Promise<void> =>
               return {
                 _id: p._id,
                 name: p.productName,
-                image: p.productImage[0],
+                image: p.productImage?.[0],
                 quantity: item.quantity,
                 price: pricing.finalPrice,
                 regularPrice: p.regularPrice,
@@ -144,6 +145,11 @@ export const addNewAddress = async (req: Request, res: Response): Promise<void> 
     } else {
       addressDoc.addresses.push(addressData);
       await addressDoc.save();
+    }
+
+    const added = addressDoc.addresses.at(-1);
+    if (added) {
+      req.session.selectedAddressId = added._id.toString();
     }
 
     res.json({ success: true });

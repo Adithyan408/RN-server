@@ -371,6 +371,109 @@ export const returnOrderItem = async (req: Request, res: Response): Promise<void
   }
 };
 
+interface StatusBadgeMeta {
+  label: string;
+  textColor: string;
+  bgColor: string;
+}
+
+const formatInvoiceCurrency = (amount: number): string =>
+  `Rs. ${safeNumber(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const getInvoiceItemStatusMeta = (status: string): StatusBadgeMeta => {
+  switch (status) {
+    case 'ordered':
+    case 'placed':
+      return { label: 'Order Placed', textColor: '#1D4ED8', bgColor: '#DBEAFE' };
+    case 'shipped':
+      return { label: 'Shipped', textColor: '#6D28D9', bgColor: '#EDE9FE' };
+    case 'delivered':
+      return { label: 'Delivered', textColor: '#15803D', bgColor: '#DCFCE7' };
+    case 'returned':
+      return { label: 'Returned', textColor: '#B45309', bgColor: '#FEF3C7' };
+    case 'cancelled':
+      return { label: 'Cancelled', textColor: '#B91C1C', bgColor: '#FEE2E2' };
+    default:
+      return { label: 'Processing', textColor: '#475569', bgColor: '#F1F5F9' };
+  }
+};
+
+const deriveInvoiceOrderStatusMeta = (
+  orderStatus: string,
+  items: Array<{ status: string }>,
+): { badge: StatusBadgeMeta; stepIndex: number; isTerminalNegative: boolean } => {
+  const statuses = items.map((item) => item.status);
+  const activeStatuses = statuses.filter((s) => !['cancelled', 'returned'].includes(s));
+
+  if (orderStatus === 'cancelled' || (statuses.length > 0 && statuses.every((s) => s === 'cancelled'))) {
+    return {
+      badge: { label: 'Cancelled', textColor: '#B91C1C', bgColor: '#FEE2E2' },
+      stepIndex: 0,
+      isTerminalNegative: true,
+    };
+  }
+
+  if (statuses.length > 0 && statuses.every((s) => s === 'returned')) {
+    return {
+      badge: { label: 'Returned', textColor: '#B45309', bgColor: '#FEF3C7' },
+      stepIndex: 3,
+      isTerminalNegative: true,
+    };
+  }
+
+  if (
+    orderStatus === 'completed' ||
+    (activeStatuses.length > 0 && activeStatuses.every((s) => s === 'delivered'))
+  ) {
+    return {
+      badge: { label: 'Delivered', textColor: '#15803D', bgColor: '#DCFCE7' },
+      stepIndex: 3,
+      isTerminalNegative: false,
+    };
+  }
+
+  if (activeStatuses.some((s) => s === 'delivered')) {
+    return {
+      badge: { label: 'Partially Delivered', textColor: '#0F766E', bgColor: '#CCFBF1' },
+      stepIndex: 3,
+      isTerminalNegative: false,
+    };
+  }
+
+  if (activeStatuses.length > 0 && activeStatuses.every((s) => s === 'shipped')) {
+    return {
+      badge: { label: 'Shipped', textColor: '#6D28D9', bgColor: '#EDE9FE' },
+      stepIndex: 2,
+      isTerminalNegative: false,
+    };
+  }
+
+  if (activeStatuses.some((s) => s === 'shipped')) {
+    return {
+      badge: { label: 'Partially Shipped', textColor: '#6D28D9', bgColor: '#EDE9FE' },
+      stepIndex: 2,
+      isTerminalNegative: false,
+    };
+  }
+
+  if (orderStatus === 'partially_cancelled') {
+    return {
+      badge: { label: 'Partially Cancelled', textColor: '#B45309', bgColor: '#FEF3C7' },
+      stepIndex: 1,
+      isTerminalNegative: false,
+    };
+  }
+
+  return {
+    badge: { label: 'Order Placed', textColor: '#1D4ED8', bgColor: '#DBEAFE' },
+    stepIndex: 1,
+    isTerminalNegative: false,
+  };
+};
+
 export const downloadInvoice = async (req: Request, res: Response): Promise<void> => {
   try {
     const orderId = getParam(req.params.orderId);
@@ -422,7 +525,23 @@ export const downloadInvoice = async (req: Request, res: Response): Promise<void
       fs.mkdirSync(invoiceDir);
     }
 
-    const doc = new PDFDocument({ margin: 40 });
+    const doc = new PDFDocument({ size: 'A4', margin: 40 });
+    const pageWidth = doc.page.width;
+    const contentLeft = 40;
+    const contentWidth = pageWidth - 80;
+    const contentRight = contentLeft + contentWidth;
+
+    const palette = {
+      navy: '#1E293B',
+      accent: '#4F46E5',
+      textDark: '#0F172A',
+      textMuted: '#475569',
+      textLight: '#64748B',
+      border: '#CBD5E1',
+      divider: '#E2E8F0',
+      surface: '#F8FAFC',
+      accentSoft: '#EEF2FF',
+    };
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${invoiceName}"`);
@@ -430,167 +549,459 @@ export const downloadInvoice = async (req: Request, res: Response): Promise<void
     doc.pipe(fs.createWriteStream(invoicePath));
     doc.pipe(res);
 
+    // Header Banner
+    doc.rect(0, 0, pageWidth, 88).fill(palette.navy);
+    doc.rect(0, 88, pageWidth, 3).fill(palette.accent);
+
     const logoPath = path.join('public', 'images', 'logo2.png');
     if (fs.existsSync(logoPath)) {
-      doc.image(logoPath, 40, 30, { width: 70 });
+      doc.image(logoPath, contentLeft, 20, { height: 46 });
+      doc.font('Helvetica-Bold').fontSize(20).fillColor('#FFFFFF').text('READNEST', 98, 25);
+      doc.font('Helvetica').fontSize(9.5).fillColor('#CBD5E1').text('Digital Book Store', 98, 49);
+    } else {
+      doc.roundedRect(contentLeft, 22, 42, 42, 8).fill(palette.accent);
+      doc.font('Helvetica-Bold').fontSize(16).fillColor('#FFFFFF').text('RN', contentLeft, 35, {
+        width: 42,
+        align: 'center',
+      });
+      doc.font('Helvetica-Bold').fontSize(20).fillColor('#FFFFFF').text('READNEST', 94, 25);
+      doc.font('Helvetica').fontSize(9.5).fillColor('#CBD5E1').text('Digital Book Store', 94, 49);
     }
 
-    doc.fontSize(26).fillColor('#333').text('READNEST', { align: 'center' });
-    doc.fontSize(12).fillColor('#666').text('Digital Book Store', {
-      align: 'center',
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(20)
+      .fillColor('#FFFFFF')
+      .text('INVOICE', contentLeft, 24, { width: contentWidth, align: 'right' });
+    doc
+      .font('Helvetica')
+      .fontSize(9.5)
+      .fillColor('#CBD5E1')
+      .text(`Invoice No: INV-${order.orderId}`, contentLeft, 49, {
+        width: contentWidth,
+        align: 'right',
+      });
+
+    // Meta Cards (Delivery Address + Order Details)
+    const metaY = 108;
+    const gap = 14;
+    const leftCardWidth = 256;
+    const rightCardWidth = contentWidth - leftCardWidth - gap;
+    const rightCardX = contentLeft + leftCardWidth + gap;
+
+    const a = order.address;
+    const addressLines = a
+      ? [
+          a.addressLabel || 'Shipping Address',
+          [a.houseName, a.street].filter(Boolean).join(', '),
+          [a.city || a.district, a.state].filter(Boolean).join(', ') +
+            (a.pincode ? ` - ${a.pincode}` : ''),
+          a.phone ? `Phone: ${a.phone}` : '',
+        ].filter(Boolean)
+      : ['No delivery address recorded'];
+    const addressText = addressLines.join('\n');
+
+    doc.font('Helvetica').fontSize(9.5);
+    const addrTextHeight = doc.heightOfString(addressText, {
+      width: leftCardWidth - 24,
+      lineGap: 3,
     });
+    const metaHeight = Math.max(addrTextHeight + 48, 126);
 
-    doc.moveTo(40, 100).lineTo(550, 100).stroke('#ccc');
-    doc.moveDown(2);
+    // Left Card
+    doc
+      .roundedRect(contentLeft, metaY, leftCardWidth, metaHeight, 6)
+      .fillAndStroke('#FFFFFF', palette.border);
+    doc.rect(contentLeft, metaY, leftCardWidth, 24).fill(palette.surface);
+    doc
+      .moveTo(contentLeft, metaY + 24)
+      .lineTo(contentLeft + leftCardWidth, metaY + 24)
+      .strokeColor(palette.divider)
+      .lineWidth(1)
+      .stroke();
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(palette.textLight)
+      .text('DELIVERY ADDRESS', contentLeft + 12, metaY + 8);
+    doc
+      .font('Helvetica')
+      .fontSize(9.5)
+      .fillColor(palette.textDark)
+      .text(addressText, contentLeft + 12, metaY + 34, {
+        width: leftCardWidth - 24,
+        lineGap: 3,
+      });
 
-    doc.fontSize(20).fillColor('#222').text('INVOICE', { align: 'center' });
-    doc.moveDown(1);
+    // Right Card
+    doc
+      .roundedRect(rightCardX, metaY, rightCardWidth, metaHeight, 6)
+      .fillAndStroke('#FFFFFF', palette.border);
+    doc.rect(rightCardX, metaY, rightCardWidth, 24).fill(palette.surface);
+    doc
+      .moveTo(rightCardX, metaY + 24)
+      .lineTo(rightCardX + rightCardWidth, metaY + 24)
+      .strokeColor(palette.divider)
+      .lineWidth(1)
+      .stroke();
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(palette.textLight)
+      .text('ORDER DETAILS', rightCardX + 12, metaY + 8);
+
+    const formattedDate = new Date(order.createdAt ?? Date.now()).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const paymentStatusText =
+      order.paymentStatus === 'paid'
+        ? 'Paid'
+        : order.paymentStatus === 'failed'
+          ? 'Failed'
+          : 'Pending';
+    const paymentStatusColor =
+      order.paymentStatus === 'paid'
+        ? '#15803D'
+        : order.paymentStatus === 'failed'
+          ? '#B91C1C'
+          : '#B45309';
+
+    const orderStatusMeta = deriveInvoiceOrderStatusMeta(order.status, order.items);
+
+    const detailLabelX = rightCardX + 12;
+    const detailValueX = rightCardX + 98;
+    const detailValueWidth = rightCardWidth - 110;
+
+    const drawDetailRow = (label: string, value: string, y: number, color = palette.textDark) => {
+      doc.font('Helvetica').fontSize(9).fillColor(palette.textLight).text(label, detailLabelX, y);
+      doc.font('Helvetica-Bold').fontSize(9).fillColor(color).text(value, detailValueX, y, {
+        width: detailValueWidth,
+        align: 'right',
+      });
+    };
+
+    drawDetailRow('Order ID', order.orderId, metaY + 34);
+    drawDetailRow('Order Date', formattedDate, metaY + 52);
+    drawDetailRow('Payment Method', order.paymentMethod || '-', metaY + 70);
+    drawDetailRow('Payment Status', paymentStatusText, metaY + 88, paymentStatusColor);
 
     doc
-      .fontSize(12)
-      .fillColor('#444')
-      .text(`Order ID: ${order.orderId}`, { align: 'center' })
-      .text(`Order Date: ${new Date(order.createdAt ?? Date.now()).toLocaleString()}`, {
+      .font('Helvetica')
+      .fontSize(9)
+      .fillColor(palette.textLight)
+      .text('Order Status', detailLabelX, metaY + 107);
+    const pillWidth = Math.min(Math.max(doc.widthOfString(orderStatusMeta.badge.label) + 18, 76), detailValueWidth);
+    const pillX = rightCardX + rightCardWidth - 12 - pillWidth;
+    doc
+      .roundedRect(pillX, metaY + 103, pillWidth, 16, 4)
+      .fill(orderStatusMeta.badge.bgColor);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(orderStatusMeta.badge.textColor)
+      .text(orderStatusMeta.badge.label, pillX, metaY + 107, {
+        width: pillWidth,
         align: 'center',
       });
 
-    doc.moveDown(2);
+    // Order Status Tracking Bar
+    const trackerY = metaY + metaHeight + 14;
+    doc
+      .roundedRect(contentLeft, trackerY, contentWidth, 44, 6)
+      .fillAndStroke(palette.surface, palette.divider);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(palette.textLight)
+      .text('ORDER TRACKING', contentLeft + 12, trackerY + 17);
 
-    if (order.address) {
-      const a = order.address;
-      const boxX = 40;
-      const boxY = doc.y;
-      const boxWidth = 510;
-      const padding = 10;
+    const steps = ['Order Placed', 'Shipped', 'Delivered'];
+    const stepPositions = [contentLeft + 150, contentLeft + 305, contentLeft + 460];
+    const lineY = trackerY + 16;
 
-      const addressText = `${a.addressLabel ?? ''}
-${a.houseName ?? ''}, ${a.street ?? ''}
-${a.city ?? a.district ?? ''}, ${a.state ?? ''} - ${a.pincode ?? ''}
-Phone: ${a.phone ?? ''}`;
-
-      doc.fontSize(12);
-      const textHeight = doc.heightOfString(addressText, {
-        width: boxWidth - padding * 2,
-        lineGap: 2,
-      });
-
-      const boxHeight = textHeight + padding * 2 + 20;
-      doc.roundedRect(boxX, boxY, boxWidth, boxHeight, 8).stroke('#999');
-
+    for (let i = 0; i < stepPositions.length - 1; i += 1) {
+      const currentX = stepPositions[i]!;
+      const nextX = stepPositions[i + 1]!;
+      const segmentDone = !orderStatusMeta.isTerminalNegative && orderStatusMeta.stepIndex >= i + 2;
       doc
-        .fontSize(14)
-        .fillColor('#222')
-        .text('Delivery Address', boxX + padding, boxY + 8);
-
-      doc
-        .fontSize(12)
-        .fillColor('#444')
-        .text(addressText, boxX + padding, boxY + 28, {
-          width: boxWidth - padding * 2,
-          lineGap: 2,
-        });
-
-      doc.y = boxY + boxHeight + 10;
+        .moveTo(currentX + 7, lineY)
+        .lineTo(nextX - 7, lineY)
+        .lineWidth(2)
+        .strokeColor(segmentDone ? palette.accent : palette.border)
+        .stroke();
     }
 
-    doc.fontSize(14).fillColor('#222').text('Order Items', { underline: true });
+    steps.forEach((stepLabel, idx) => {
+      const stepNum = idx + 1;
+      const cx = stepPositions[idx]!;
+      const isReached = !orderStatusMeta.isTerminalNegative && orderStatusMeta.stepIndex >= stepNum;
+      const isDeliveredStep = isReached && stepNum === 3;
+      const dotColor = isDeliveredStep ? '#15803D' : isReached ? palette.accent : '#CBD5E1';
 
-    const tableTop = doc.y + 10;
-    const columnX = {
-      item: 40,
-      qty: 220,
-      price: 290,
-      subtotal: 380,
-      status: 480,
-    };
-
-    doc.rect(40, tableTop, 510, 22).fill('#f2f2f2').stroke();
-
-    doc
-      .fillColor('#000')
-      .fontSize(12)
-      .text('Item', columnX.item, tableTop + 6)
-      .text('Qty', columnX.qty, tableTop + 6)
-      .text('Price', columnX.price, tableTop + 6)
-      .text('Subtotal', columnX.subtotal, tableTop + 6)
-      .text('Status', columnX.status, tableTop + 6);
-
-    let posY = tableTop + 30;
-
-    order.items.forEach((item) => {
-      let statusLabel = '';
-      let statusColor = '#555';
-
-      switch (item.status) {
-        case 'ordered':
-        case 'placed':
-          statusLabel = 'Order Placed';
-          statusColor = '#1565c0';
-          break;
-        case 'shipped':
-          statusLabel = 'Shipped';
-          statusColor = '#6a1b9a';
-          break;
-        case 'delivered':
-          statusLabel = 'Delivered';
-          statusColor = '#2e7d32';
-          break;
-        case 'returned':
-          statusLabel = 'Returned (Refunded)';
-          statusColor = '#ef6c00';
-          break;
-        case 'cancelled':
-          statusLabel = 'Cancelled';
-          statusColor = '#c62828';
-          break;
-        default:
-          statusLabel = 'Processing';
-          statusColor = '#555';
+      doc.circle(cx, lineY, 5.5).fill(dotColor);
+      if (isReached) {
+        doc.circle(cx, lineY, 2).fill('#FFFFFF');
       }
-
       doc
-        .fillColor('#333')
-        .text(item.productName ?? '', columnX.item, posY)
-        .text(item.quantity.toString(), columnX.qty, posY)
-        .text(`₹${safeNumber(item.unitPrice)}`, columnX.price, posY)
-        .text(`₹${safeNumber(item.subtotal)}`, columnX.subtotal, posY)
-        .fillColor(statusColor)
-        .text(statusLabel, columnX.status, posY);
-
-      doc
-        .moveTo(40, posY + 18)
-        .lineTo(550, posY + 18)
-        .stroke('#ddd');
-
-      posY += 25;
+        .font(isReached ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(8)
+        .fillColor(isReached ? palette.textDark : palette.textLight)
+        .text(stepLabel, cx - 42, trackerY + 26, { width: 84, align: 'center' });
     });
 
-    const subtotal = order.items
-      .filter((item) => item.status === 'delivered')
-      .reduce((sum, item) => sum + safeNumber(item.subtotal), 0);
+    // Items Table
+    let posY = trackerY + 60;
+    const cols = {
+      item: { x: contentLeft + 8, width: 204 },
+      qty: { x: contentLeft + 216, width: 36 },
+      price: { x: contentLeft + 258, width: 76 },
+      subtotal: { x: contentLeft + 340, width: 82 },
+      status: { x: contentLeft + 428, width: 79 },
+    };
 
+    const drawTableHeader = (y: number) => {
+      doc.roundedRect(contentLeft, y, contentWidth, 26, 4).fill(palette.navy);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .fillColor('#FFFFFF')
+        .text('Book / Item', cols.item.x, y + 8, { width: cols.item.width })
+        .text('Qty', cols.qty.x, y + 8, { width: cols.qty.width, align: 'center' })
+        .text('Unit Price', cols.price.x, y + 8, { width: cols.price.width, align: 'right' })
+        .text('Subtotal', cols.subtotal.x, y + 8, { width: cols.subtotal.width, align: 'right' })
+        .text('Status', cols.status.x, y + 8, { width: cols.status.width, align: 'center' });
+    };
+
+    drawTableHeader(posY);
+    posY += 28;
+
+    order.items.forEach((item, index) => {
+      const title = item.productName || 'Book Item';
+      doc.font('Helvetica-Bold').fontSize(9.5);
+      const titleHeight = doc.heightOfString(title, { width: cols.item.width });
+      const rowHeight = Math.max(titleHeight + 16, 30);
+
+      if (posY + rowHeight > 740) {
+        doc.addPage();
+        posY = 44;
+        drawTableHeader(posY);
+        posY += 28;
+      }
+
+      if (index % 2 === 1) {
+        doc.rect(contentLeft, posY, contentWidth, rowHeight).fill(palette.surface);
+      }
+
+      const itemStatusMeta = getInvoiceItemStatusMeta(item.status);
+      const itemUnitPrice = safeNumber(item.unitPrice);
+      const itemSubtotal = safeNumber(item.subtotal) || itemUnitPrice * safeNumber(item.quantity);
+
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9.5)
+        .fillColor(palette.textDark)
+        .text(title, cols.item.x, posY + 9, { width: cols.item.width });
+
+      doc
+        .font('Helvetica')
+        .fontSize(9.5)
+        .fillColor(palette.textMuted)
+        .text(item.quantity.toString(), cols.qty.x, posY + 9, {
+          width: cols.qty.width,
+          align: 'center',
+        })
+        .text(formatInvoiceCurrency(itemUnitPrice), cols.price.x, posY + 9, {
+          width: cols.price.width,
+          align: 'right',
+        })
+        .font('Helvetica-Bold')
+        .fillColor(palette.textDark)
+        .text(formatInvoiceCurrency(itemSubtotal), cols.subtotal.x, posY + 9, {
+          width: cols.subtotal.width,
+          align: 'right',
+        });
+
+      const badgeY = posY + 7;
+      doc
+        .roundedRect(cols.status.x + 2, badgeY, cols.status.width - 4, 16, 4)
+        .fill(itemStatusMeta.bgColor);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8)
+        .fillColor(itemStatusMeta.textColor)
+        .text(itemStatusMeta.label, cols.status.x + 2, badgeY + 4, {
+          width: cols.status.width - 4,
+          align: 'center',
+        });
+
+      doc
+        .moveTo(contentLeft, posY + rowHeight)
+        .lineTo(contentRight, posY + rowHeight)
+        .lineWidth(0.75)
+        .strokeColor(palette.divider)
+        .stroke();
+
+      posY += rowHeight;
+    });
+
+    // Billing Summary & Payment Notes
+    if (posY + 150 > 775) {
+      doc.addPage();
+      posY = 44;
+    }
+
+    const activeItems = order.items.filter(
+      (item) => !['cancelled', 'returned'].includes(item.status),
+    );
+    const activeSubtotal = activeItems.reduce(
+      (sum, item) => sum + (safeNumber(item.subtotal) || safeNumber(item.unitPrice) * item.quantity),
+      0,
+    );
+    const subtotal =
+      activeItems.length > 0
+        ? activeSubtotal
+        : safeNumber(order.subtotal ?? order.total);
     const discount = safeNumber(order.discount);
-    const shippingCharge = safeNumber(order.shippingCharge);
-    const totalPaid = safeNumber(order.finalPayable);
+    const delivery = safeNumber(order.shippingCharge);
+    const hasInactiveItems = activeItems.length !== order.items.length;
+    const computedPayable = Math.max(subtotal - discount + delivery, 0);
+    const totalPayable = hasInactiveItems
+      ? computedPayable
+      : order.finalPayable !== undefined && order.finalPayable !== null
+        ? safeNumber(order.finalPayable)
+        : order.payableAmount !== undefined && order.payableAmount !== null
+          ? safeNumber(order.payableAmount)
+          : computedPayable;
 
-    doc.roundedRect(300, posY + 10, 250, 120, 8).stroke('#999');
+    const summaryTop = posY + 18;
+    const notesWidth = 236;
+    const summaryWidth = 264;
+    const summaryX = contentRight - summaryWidth;
+    const summaryHeight = 132;
+
+    // Left Notes Card
+    doc
+      .roundedRect(contentLeft, summaryTop, notesWidth, summaryHeight, 6)
+      .fillAndStroke(palette.surface, palette.divider);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(palette.textLight)
+      .text('PAYMENT & ORDER NOTES', contentLeft + 12, summaryTop + 12);
+
+    const noteLines = [
+      `Payment Method: ${order.paymentMethod || 'N/A'}`,
+      `Payment Status: ${paymentStatusText}`,
+      order.paymentId ? `Transaction ID: ${order.paymentId}` : null,
+      order.couponCode ? `Coupon Applied: ${order.couponCode}` : 'Coupon Applied: None',
+      hasInactiveItems
+        ? 'Note: Totals reflect active (non-cancelled/non-returned) items.'
+        : 'All prices are inclusive of applicable taxes.',
+    ].filter((line): line is string => Boolean(line));
 
     doc
-      .fontSize(12)
-      .fillColor('#444')
-      .text(`Subtotal (Delivered Items): ₹${subtotal}`, 320, posY + 25)
-      .text(`Discount: ₹${discount}`, 320, posY + 45)
-      .text(`Shipping: ₹${shippingCharge}`, 320, posY + 65)
-      .fontSize(13)
-      .fillColor('#000')
-      .text(`Total Amount Paid: ₹${totalPaid}`, 320, posY + 90);
+      .font('Helvetica')
+      .fontSize(8.5)
+      .fillColor(palette.textMuted)
+      .text(noteLines.join('\n'), contentLeft + 12, summaryTop + 30, {
+        width: notesWidth - 24,
+        lineGap: 4,
+      });
 
-    doc.moveDown(5);
-
+    // Right Payable Breakdown Card
     doc
-      .fontSize(10)
-      .fillColor('#777')
-      .text('Thank you for shopping with READNEST!', { align: 'center' });
+      .roundedRect(summaryX, summaryTop, summaryWidth, summaryHeight, 6)
+      .fillAndStroke('#FFFFFF', palette.border);
+    doc.rect(summaryX, summaryTop, summaryWidth, 24).fill(palette.surface);
+    doc
+      .moveTo(summaryX, summaryTop + 24)
+      .lineTo(summaryX + summaryWidth, summaryTop + 24)
+      .lineWidth(1)
+      .strokeColor(palette.divider)
+      .stroke();
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(palette.textLight)
+      .text('BILLING SUMMARY', summaryX + 14, summaryTop + 8);
+
+    const drawSummaryRow = (
+      label: string,
+      value: string,
+      y: number,
+      valueColor = palette.textDark,
+    ) => {
+      doc.font('Helvetica').fontSize(9.5).fillColor(palette.textMuted).text(label, summaryX + 14, y);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9.5)
+        .fillColor(valueColor)
+        .text(value, summaryX + 115, y, { width: summaryWidth - 129, align: 'right' });
+    };
+
+    drawSummaryRow('Subtotal', formatInvoiceCurrency(subtotal), summaryTop + 34);
+    drawSummaryRow(
+      order.couponCode ? `Discount (${order.couponCode})` : 'Discount',
+      discount > 0 ? `- ${formatInvoiceCurrency(discount)}` : formatInvoiceCurrency(0),
+      summaryTop + 54,
+      discount > 0 ? '#15803D' : palette.textMuted,
+    );
+    drawSummaryRow('Delivery', formatInvoiceCurrency(delivery), summaryTop + 74);
+
+    // Total highlight footer inside summary card
+    doc
+      .moveTo(summaryX, summaryTop + 96)
+      .lineTo(summaryX + summaryWidth, summaryTop + 96)
+      .lineWidth(1)
+      .strokeColor(palette.border)
+      .stroke();
+    doc.rect(summaryX + 1, summaryTop + 97, summaryWidth - 2, 34).fill(palette.accentSoft);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor(palette.navy)
+      .text('Total', summaryX + 14, summaryTop + 108);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11.5)
+      .fillColor(palette.accent)
+      .text(formatInvoiceCurrency(totalPayable), summaryX + 115, summaryTop + 107, {
+        width: summaryWidth - 129,
+        align: 'right',
+      });
+
+    // Footer
+    const savedInvoiceBottom = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0;
+    const footerY = Math.min(Math.max(summaryTop + summaryHeight + 24, 760), 765);
+    doc
+      .moveTo(contentLeft, footerY)
+      .lineTo(contentRight, footerY)
+      .lineWidth(0.75)
+      .strokeColor(palette.divider)
+      .stroke();
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9.5)
+      .fillColor(palette.navy)
+      .text('Thank you for shopping with READNEST!', contentLeft, footerY + 10, {
+        width: contentWidth,
+        align: 'center',
+        lineBreak: false,
+      });
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor(palette.textLight)
+      .text(
+        'This is a computer-generated invoice and does not require a physical signature.',
+        contentLeft,
+        footerY + 24,
+        { width: contentWidth, align: 'center', lineBreak: false },
+      );
+    doc.page.margins.bottom = savedInvoiceBottom;
 
     doc.end();
   } catch (error) {

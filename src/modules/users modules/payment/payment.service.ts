@@ -234,7 +234,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
     }
 
     const fullCart = await cartRepository.findByUserIdPopulatedLean(userId);
-    const cartItems = fullCart?.items ?? [];
+    const cartItems = (fullCart?.items ?? []).filter((i) => Boolean(i.productId));
 
     const cart = await Promise.all(
       cartItems.map(async (i) => {
@@ -242,7 +242,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
         return {
           _id: i.productId._id,
           name: i.productId.productName,
-          image: i.productId.productImage[0],
+          image: i.productId.productImage?.[0],
           quantity: i.quantity,
           price: offer.finalPrice,
           regularPrice: offer.regularPrice,
@@ -250,6 +250,11 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
         };
       }),
     );
+
+    if (cart.length === 0) {
+      res.redirect('/cart');
+      return;
+    }
 
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const shippingCharge = 20;
@@ -320,7 +325,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
 
     res.render('payment', {
       user: userData,
-      addresses: [],
+      addresses,
       selectedAddress,
       cart,
       subtotal,
@@ -486,7 +491,7 @@ export const orderPlaced = async (req: Request, res: Response): Promise<void> =>
     const body = req.body as OrderPlacedBody;
 
     payableAmount = cached.payableAmount;
-    paymentMode = query.payment ?? body.paymentMode ?? null;
+    paymentMode = query.payment ?? body.paymentMode ?? cached.selectedPaymentMethod ?? null;
     paymentId = req.session.razorpayPaymentId ?? null;
 
     if (paymentMode === 'Razorpay' && !req.session.paymentSuccess) {

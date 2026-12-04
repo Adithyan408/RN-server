@@ -30,6 +30,31 @@ export interface SalesReportResult {
   };
 }
 
+const parseLocalBoundaryDate = (
+  value: string | undefined,
+  boundary: 'start' | 'end',
+  fallback: Date,
+): Date => {
+  if (!value) return fallback;
+  const trimmed = value.trim();
+  const isoDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+  const parsed = isoDateOnly
+    ? new Date(`${trimmed}T${boundary === 'start' ? '00:00:00.000' : '23:59:59.999'}`)
+    : new Date(trimmed);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return fallback;
+  }
+
+  if (boundary === 'start') {
+    parsed.setHours(0, 0, 0, 0);
+  } else {
+    parsed.setHours(23, 59, 59, 999);
+  }
+
+  return parsed;
+};
+
 export const getDateRangeFromFilter = (
   filter?: string,
   start?: string,
@@ -55,22 +80,38 @@ export const getDateRangeFromFilter = (
 
     case 'month':
       fromDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      fromDate.setHours(0, 0, 0, 0);
       toDate = new Date();
       break;
 
     case 'year':
       fromDate = new Date(now.getFullYear(), 0, 1);
+      fromDate.setHours(0, 0, 0, 0);
       toDate = new Date();
       break;
 
-    case 'custom':
-      fromDate = start ? new Date(start) : new Date(now.getFullYear(), now.getMonth(), 1);
-      toDate = end ? new Date(end) : new Date();
-      toDate.setHours(23, 59, 59, 999);
+    case 'custom': {
+      const defaultStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      defaultStart.setHours(0, 0, 0, 0);
+      const defaultEnd = new Date();
+      defaultEnd.setHours(23, 59, 59, 999);
+
+      fromDate = parseLocalBoundaryDate(start, 'start', defaultStart);
+      toDate = parseLocalBoundaryDate(end, 'end', defaultEnd);
+      if (fromDate > toDate) {
+        const swappedStart = new Date(toDate);
+        swappedStart.setHours(0, 0, 0, 0);
+        const swappedEnd = new Date(fromDate);
+        swappedEnd.setHours(23, 59, 59, 999);
+        fromDate = swappedStart;
+        toDate = swappedEnd;
+      }
       break;
+    }
 
     default:
       fromDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      fromDate.setHours(0, 0, 0, 0);
       toDate = new Date();
   }
 

@@ -4,6 +4,7 @@ import type { UserDocument } from '../../users modules/user/user.types.js';
 import type { SalesTableRow } from './admin.types.js';
 
 const SALES_MATCH = {
+  paymentStatus: { $ne: 'failed' },
   $or: [
     { paymentMethod: 'COD', 'items.status': 'delivered' },
     { paymentMethod: { $in: ['Razorpay', 'WALLET'] } },

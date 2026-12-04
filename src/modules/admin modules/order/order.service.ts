@@ -35,7 +35,9 @@ export const loadOrders = async (req: Request, res: Response): Promise<void> => 
     const page = Number.parseInt(query.page ?? '', 10) || 1;
     const limit = 10;
 
-    const match: QueryFilter<IOrder> = {};
+    const match: QueryFilter<IOrder> = {
+      paymentStatus: { $ne: 'failed' },
+    };
 
     if (search) {
       const userIds = await adminOrderRepository.findMatchingUserIds(search);

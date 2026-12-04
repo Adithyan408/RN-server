@@ -25,35 +25,41 @@ export const loadCart = async (req: Request, res: Response): Promise<void> => {
       await normalizeCart(cartDoc);
     }
 
-    const cart = cartDoc
-      ? await Promise.all(
-          cartDoc.items.map(async (item) => {
-            const product = item.productId as unknown as ProductLean;
-            const now = new Date();
-            const regularPrice = product.regularPrice;
+    const populatedCart = cartDoc
+      ? await cartRepository.findByUserIdPopulatedLean(userId)
+      : null;
 
-            const categoryDoc = await categoryRepository.findByName(product.category);
-            const { bestDiscount, offerPrice } = calculateBestOfferPrice(
-              regularPrice,
-              product.offer,
-              categoryDoc?.offer,
-              now,
-            );
+    const validItems = (populatedCart?.items ?? []).filter((item) =>
+      Boolean(item.productId),
+    );
 
-            return {
-              _id: product._id,
-              name: product.productName,
-              price: offerPrice || regularPrice,
-              offerPrice,
-              regularPrice,
-              discount: bestDiscount,
-              image: product.productImage[0],
-              quantity: item.quantity,
-              stock: product.stock,
-            };
-          }),
-        )
-      : [];
+    const cart = await Promise.all(
+      validItems.map(async (item) => {
+        const product = item.productId as unknown as ProductLean;
+        const now = new Date();
+        const regularPrice = product.regularPrice;
+
+        const categoryDoc = await categoryRepository.findByName(product.category);
+        const { bestDiscount, offerPrice } = calculateBestOfferPrice(
+          regularPrice,
+          product.offer,
+          categoryDoc?.offer,
+          now,
+        );
+
+        return {
+          _id: product._id,
+          name: product.productName,
+          price: offerPrice || regularPrice,
+          offerPrice,
+          regularPrice,
+          discount: bestDiscount,
+          image: product.productImage?.[0],
+          quantity: item.quantity,
+          stock: product.stock,
+        };
+      }),
+    );
 
     const addresses = await addressRepository.findAllByUserId(userId);
 
@@ -146,18 +152,18 @@ export const addcart = async (req: Request, res: Response): Promise<void> => {
 
       existingItem.quantity += 1;
     } else {
+      if (cart.items.length >= 10) {
+        res.status(HttpStatus.BAD_REQUEST).json({
+          success: false,
+          message: 'Maximum 10 products allowed in cart',
+        });
+        return;
+      }
+
       cart.items.push({
         productId: new Types.ObjectId(productId),
         quantity: 1,
       });
-    }
-
-    if (cart.items.length >= 10 && !existingItem) {
-      res.status(HttpStatus.BAD_REQUEST).json({
-        success: false,
-        message: 'Maximum 10 products allowed in cart',
-      });
-      return;
     }
 
     await cart.save();
@@ -223,6 +229,17 @@ export const updateCartQuantity = async (req: Request, res: Response): Promise<v
       res.status(HttpStatus.FORBIDDEN).json({
         success: false,
         message: 'Product is no longer available',
+      });
+      return;
+    }
+
+    if (quantity < 1 || quantity > 10 || quantity > product.stock) {
+      res.status(HttpStatus.BAD_REQUEST).json({
+        success: false,
+        message:
+          quantity > product.stock
+            ? `Only ${product.stock} items available in stock`
+            : 'Quantity must be between 1 and 10',
       });
       return;
     }
