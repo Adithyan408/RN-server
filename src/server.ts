@@ -7,7 +7,7 @@ const port = Number(process.env.PORT) || 5000;
 const startServer = async (): Promise<void> => {
   await connectDB();
 
-  const server = app.listen(port, () => {
+  const server = app.listen(port, "0.0.0.0", () => {
     console.log(
       `Server running in ${process.env.NODE_ENV ?? 'development'} mode on http://localhost:${port}`,
     );
