@@ -121,7 +121,8 @@ export const postProducts = async (req: Request, res: Response): Promise<void> =
     });
 
     res.redirect('/admin/products?added=true&status=added');
-  } catch {
+  } catch (error) {
+    console.error('Add product error:', error);
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/products?status=error');
   }
 };
