@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { calculateBestOfferPrice } from '../../../shared/utils/offer.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import { cartRepository } from '../cart/cart.repository.js';
@@ -55,14 +56,14 @@ export const loadWishlist = async (req: Request, res: Response): Promise<void> =
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     const wishlist = await wishlistRepository.findByUserIdLean(userId);
 
     if (!wishlist || wishlist.products.length === 0) {
-      res.render('wishlist', {
+      sendApiResponse(res, 'wishlist', {
         wishlist: [],
         user: req.session.user,
       });
@@ -102,13 +103,13 @@ export const loadWishlist = async (req: Request, res: Response): Promise<void> =
     );
 
     const user = await userRepository.findById(userId);
-    res.render('wishlist', {
+    sendApiResponse(res, 'wishlist', {
       wishlist: finalWishlist,
       user,
     });
   } catch (error) {
     console.error('Error loading wishlist:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -118,17 +119,17 @@ export const moveSingleToCart = async (req: Request, res: Response): Promise<voi
     const { productId } = req.body as Partial<WishlistProductBody>;
 
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
     if (!productId) {
-      res.status(HttpStatus.NOT_FOUND).redirect('/wishlist?error=not-found');
+      sendApiRedirect(req, res, '/wishlist?error=not-found', HttpStatus.NOT_FOUND);
       return;
     }
 
     const product = await productRepository.findById(productId);
     if (!product) {
-      res.status(HttpStatus.NOT_FOUND).redirect('/wishlist?error=not-found');
+      sendApiRedirect(req, res, '/wishlist?error=not-found', HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -139,7 +140,7 @@ export const moveSingleToCart = async (req: Request, res: Response): Promise<voi
       categoryDoc?.isListed === false ||
       product.stock <= 0
     ) {
-      res.redirect('/wishlist?error=product-unavailable');
+      sendApiRedirect(req, res, '/wishlist?error=product-unavailable');
       return;
     }
 
@@ -172,15 +173,15 @@ export const moveSingleToCart = async (req: Request, res: Response): Promise<voi
       freshProduct.stock <= 0
     ) {
       await cartRepository.removeItem(userId, productId);
-      res.redirect('/wishlist?error=product-unavailable');
+      sendApiRedirect(req, res, '/wishlist?error=product-unavailable');
       return;
     }
 
     await wishlistRepository.removeProduct(userId, productId);
-    res.redirect('/cart');
+    sendApiRedirect(req, res, '/cart');
   } catch (error) {
     console.log('Move single wishlist item error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/wishlist?error=server');
+    sendApiRedirect(req, res, '/wishlist?error=server', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -188,20 +189,20 @@ export const moveAllToCart = async (req: Request, res: Response): Promise<void> 
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     const wishlist = await wishlistRepository.findByUserIdLean(userId);
     if (!wishlist || wishlist.products.length === 0) {
-      res.redirect('/wishlist');
+      sendApiRedirect(req, res, '/wishlist');
       return;
     }
 
     for (const productId of wishlist.products) {
       const product = await productRepository.findById(productId);
       if (!product) {
-        res.redirect('/wishlist?error=product-unavailable');
+        sendApiRedirect(req, res, '/wishlist?error=product-unavailable');
         return;
       }
 
@@ -212,7 +213,7 @@ export const moveAllToCart = async (req: Request, res: Response): Promise<void> 
         categoryDoc?.isListed === false ||
         product.stock <= 0
       ) {
-        res.redirect('/wishlist?error=product-unavailable');
+        sendApiRedirect(req, res, '/wishlist?error=product-unavailable');
         return;
       }
     }
@@ -249,16 +250,16 @@ export const moveAllToCart = async (req: Request, res: Response): Promise<void> 
         product.stock <= 0
       ) {
         await cartRepository.removeItems(userId, wishlist.products);
-        res.redirect('/wishlist?error=product-unavailable');
+        sendApiRedirect(req, res, '/wishlist?error=product-unavailable');
         return;
       }
     }
 
     await wishlistRepository.clearProducts(userId);
-    res.redirect('/cart');
+    sendApiRedirect(req, res, '/cart');
   } catch (error) {
     console.log('Move all wishlist items error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/wishlist?error=server');
+    sendApiRedirect(req, res, '/wishlist?error=server', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -268,7 +269,7 @@ export const removeSingleWishlistItem = async (req: Request, res: Response): Pro
     const { productId } = req.body as Partial<WishlistProductBody>;
 
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -276,10 +277,10 @@ export const removeSingleWishlistItem = async (req: Request, res: Response): Pro
       await wishlistRepository.removeProduct(userId, productId);
     }
 
-    res.redirect('/wishlist');
+    sendApiRedirect(req, res, '/wishlist');
   } catch (error) {
     console.log('Error removing wishlist item:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/wishlist');
+    sendApiRedirect(req, res, '/wishlist', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -288,14 +289,14 @@ export const removeAllWishlistItems = async (req: Request, res: Response): Promi
     const userId = extractSessionUserId(req.session.user);
 
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     await wishlistRepository.clearProducts(userId);
-    res.redirect('/wishlist');
+    sendApiRedirect(req, res, '/wishlist');
   } catch (error) {
     console.log('Error clearing wishlist:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/wishlist');
+    sendApiRedirect(req, res, '/wishlist', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };

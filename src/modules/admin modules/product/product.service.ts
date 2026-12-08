@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import type { QueryFilter, SortOrder } from 'mongoose';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { adminProductRepository } from './product.repository.js';
 import type {
   AdminProductFilterQuery,
@@ -32,9 +33,9 @@ export const loadProductsAdd = async (req: Request, res: Response): Promise<void
     const { id: productId } = req.query as AdminProductIdQuery;
     const product = productId ? await adminProductRepository.findById(productId) : null;
 
-    res.render('addProduct', { product, categories, errors: {}, oldInput: {} });
+    sendApiResponse(res, 'addProduct', { product, categories, errors: {}, oldInput: {} });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -93,11 +94,16 @@ export const postProducts = async (req: Request, res: Response): Promise<void> =
     }
 
     if (Object.keys(errors).length > 0) {
-      res.render('addProduct', {
-        errors,
-        categories,
-        oldInput: req.body,
-      });
+      sendApiResponse(
+        res,
+        'addProduct',
+        {
+          errors,
+          categories,
+          oldInput: req.body,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -120,10 +126,10 @@ export const postProducts = async (req: Request, res: Response): Promise<void> =
       offer: buildProductOffer(isOffer, discountValue, startDate, endDate),
     });
 
-    res.redirect('/admin/products?added=true&status=added');
+    sendApiRedirect(req, res, '/admin/products?added=true&status=added');
   } catch (error) {
     console.error('Add product error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/products?status=error');
+    sendApiRedirect(req, res, '/admin/products?status=error', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -134,9 +140,9 @@ export const loadEditProducts = async (req: Request, res: Response): Promise<voi
       adminProductRepository.findListedCategories(),
       id ? adminProductRepository.findById(id) : Promise.resolve(null),
     ]);
-    res.render('editProduct', { data: product, categories, errors: {} });
+    sendApiResponse(res, 'editProduct', { data: product, categories, errors: {} });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -144,13 +150,13 @@ export const postEditProducts = async (req: Request, res: Response): Promise<voi
   try {
     const { id } = req.query as AdminProductIdQuery;
     if (!id) {
-      res.status(HttpStatus.NOT_FOUND).redirect('/admin/products?status=notfound');
+      sendApiRedirect(req, res, '/admin/products?status=notfound', HttpStatus.NOT_FOUND);
       return;
     }
 
     const existingProduct = await adminProductRepository.findById(id);
     if (!existingProduct) {
-      res.status(HttpStatus.NOT_FOUND).redirect('/admin/products?status=notfound');
+      sendApiRedirect(req, res, '/admin/products?status=notfound', HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -203,10 +209,10 @@ export const postEditProducts = async (req: Request, res: Response): Promise<voi
     };
 
     await adminProductRepository.updateById(id, updatedFields);
-    res.redirect('/admin/products?status=updated');
+    sendApiRedirect(req, res, '/admin/products?status=updated');
   } catch (error) {
     console.error('Update error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -217,12 +223,14 @@ export const productList = async (req: Request, res: Response): Promise<void> =>
       await adminProductRepository.setListedStatus(id, true);
     }
 
-    res.redirect(
+    sendApiRedirect(
+      req,
+      res,
       `/admin/products?page=${page || 1}&search=${search || ''}&category=${category || ''}`,
     );
   } catch (error) {
     console.log(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/pageerror');
+    sendApiRedirect(req, res, '/admin/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -233,12 +241,14 @@ export const productUnlist = async (req: Request, res: Response): Promise<void> 
       await adminProductRepository.setListedStatus(id, false);
     }
 
-    res.redirect(
+    sendApiRedirect(
+      req,
+      res,
       `/admin/products?page=${page || 1}&search=${search || ''}&category=${category || ''}`,
     );
   } catch (error) {
     console.log(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/pageerror');
+    sendApiRedirect(req, res, '/admin/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -247,20 +257,20 @@ export const productDelete = async (req: Request, res: Response): Promise<void> 
     const { id } = req.query as AdminProductIdQuery;
 
     if (!id) {
-      res.status(HttpStatus.NOT_FOUND).send('Category ID not provided');
+      res.status(HttpStatus.BAD_REQUEST).json({ success: false, message: 'Product ID not provided' });
       return;
     }
 
     const deletedProduct = await adminProductRepository.deleteById(id);
 
     if (!deletedProduct) {
-      res.status(HttpStatus.NOT_FOUND).send('Category not found');
+      res.status(HttpStatus.NOT_FOUND).json({ success: false, message: 'Product not found' });
       return;
     }
 
-    res.redirect('/admin/products?deleted=true&status=deleted');
+    sendApiRedirect(req, res, '/admin/products?deleted=true&status=deleted');
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -323,7 +333,7 @@ export const loadFilteredProducts = async (req: Request, res: Response): Promise
 
     const totalPages = Math.ceil(totalProducts / limit);
 
-    res.render('products', {
+    sendApiResponse(res, 'products', {
       data,
       categories,
       search,
@@ -334,7 +344,7 @@ export const loadFilteredProducts = async (req: Request, res: Response): Promise
       sort,
     });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/pageerror');
+    sendApiRedirect(req, res, '/admin/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 

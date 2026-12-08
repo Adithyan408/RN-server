@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import PDFDocument from 'pdfkit';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { getDateRangeFromFilter } from '../../../shared/utils/salesReport.js';
 import { adminRepository } from './admin.repository.js';
 import type {
@@ -13,15 +14,15 @@ import type {
 } from './admin.types.js';
 
 export const pageError = async (_req: Request, res: Response): Promise<void> => {
-  res.render('admin-error');
+  sendApiResponse(res, 'admin-error');
 };
 
 export const getLogin = async (req: Request, res: Response): Promise<void> => {
   if (req.session.admin) {
-    res.redirect('/admin');
+    sendApiRedirect(req, res, '/admin');
     return;
   }
-  res.render('admin-login', { message: null });
+  sendApiResponse(res, 'admin-login', { message: null });
 };
 
 export const postLogin = async (req: Request, res: Response): Promise<void> => {
@@ -38,9 +39,12 @@ export const postLogin = async (req: Request, res: Response): Promise<void> => {
     const admin = await adminRepository.findAdminByEmail(email);
 
     if (!admin) {
-      res.status(HttpStatus.UNAUTHORIZED).render('admin-login', {
-        message: ERROR_MESSAGES.AUTH.ADMIN_NOT_FOUND,
-      });
+      sendApiResponse(
+        res,
+        'admin-login',
+        { message: ERROR_MESSAGES.AUTH.ADMIN_NOT_FOUND },
+        HttpStatus.UNAUTHORIZED,
+      );
       return;
     }
 
@@ -68,14 +72,14 @@ export const postLogin = async (req: Request, res: Response): Promise<void> => {
       success: true,
     });
   } catch {
-    res.status(HttpStatus.NOT_FOUND).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.NOT_FOUND);
   }
 };
 
 export const getDashboard = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!req.session.admin) {
-      res.redirect('/admin/login');
+      sendApiRedirect(req, res, '/admin/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -124,7 +128,7 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
     const totalPages = Math.ceil(totalRows / limit);
     const paginatedSales = salesTableAgg.slice(skip, skip + limit);
 
-    res.render('dashboard', {
+    sendApiResponse(res, 'dashboard', {
       totalCustomers,
       lifetime,
       filtered,
@@ -156,7 +160,7 @@ export const getDashboard = async (req: Request, res: Response): Promise<void> =
     });
   } catch (error) {
     console.error('Dashboard Error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -165,15 +169,15 @@ export const postLogout = (req: Request, res: Response): void => {
     req.session.destroy((err: unknown) => {
       if (err) {
         console.error('Admin logout destroy error:', err);
-        res.redirect('/pageerror');
+        sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
         return;
       }
       res.clearCookie('admin.sid');
-      res.redirect('/admin/login');
+      sendApiRedirect(req, res, '/admin/login');
     });
   } catch (error) {
     console.log('Admin Logout error', error);
-    res.redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 

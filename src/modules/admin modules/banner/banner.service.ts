@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { QueryFilter } from 'mongoose';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { bannerRepository } from './banner.repository.js';
 import type {
   BannerFormBody,
@@ -28,7 +29,7 @@ export const loadBanner = async (req: Request, res: Response): Promise<void> => 
     const total = await bannerRepository.count(filter);
     const totalPages = Math.ceil(total / limit);
 
-    res.render('banner', {
+    sendApiResponse(res, 'banner', {
       data: banners,
       currentPage: page,
       totalPages,
@@ -36,15 +37,15 @@ export const loadBanner = async (req: Request, res: Response): Promise<void> => 
     });
   } catch (error) {
     console.error('Banner Load Error:', error);
-    res.status(HttpStatus.BAD_REQUEST).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.BAD_REQUEST);
   }
 };
 
 export const loadBannerAdd = async (_req: Request, res: Response): Promise<void> => {
   try {
-    res.render('addBanner', { errors: {}, oldInput: {} });
+    sendApiResponse(res, 'addBanner', { errors: {}, oldInput: {} });
   } catch {
-    res.status(HttpStatus.NOT_FOUND).render('admin-error');
+    sendApiResponse(res, 'admin-error', undefined, HttpStatus.NOT_FOUND);
   }
 };
 
@@ -78,10 +79,15 @@ export const postBannerAdd = async (req: Request, res: Response): Promise<void> 
     }
 
     if (Object.keys(errors).length > 0) {
-      res.render('addBanner', {
-        errors,
-        oldInput: req.body,
-      });
+      sendApiResponse(
+        res,
+        'addBanner',
+        {
+          errors,
+          oldInput: req.body,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -94,9 +100,9 @@ export const postBannerAdd = async (req: Request, res: Response): Promise<void> 
       status: status!,
     });
 
-    res.redirect('/admin/banner?status=added');
+    sendApiRedirect(req, res, '/admin/banner?status=added');
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -104,9 +110,9 @@ export const loadEditBanner = async (req: Request, res: Response): Promise<void>
   try {
     const { id } = req.query as BannerIdQuery;
     const banner = id ? await bannerRepository.findById(id) : null;
-    res.render('editBanner', { data: banner });
+    sendApiResponse(res, 'editBanner', { data: banner });
   } catch {
-    res.redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -114,7 +120,7 @@ export const postEditBanner = async (req: Request, res: Response): Promise<void>
   try {
     const { id } = req.query as BannerIdQuery;
     if (!id) {
-      res.redirect('/pageerror');
+      sendApiRedirect(req, res, '/pageerror', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -132,14 +138,14 @@ export const postEditBanner = async (req: Request, res: Response): Promise<void>
     });
 
     if (updateBanner) {
-      res.redirect('/admin/banner?status=updated');
+      sendApiRedirect(req, res, '/admin/banner?status=updated');
     } else {
       res
         .status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .json({ message: ERROR_MESSAGES.SERVER.INTERNAL_ERROR });
+        .json({ success: false, message: ERROR_MESSAGES.SERVER.INTERNAL_ERROR });
     }
   } catch {
-    res.redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -148,19 +154,19 @@ export const bannerDelete = async (req: Request, res: Response): Promise<void> =
     const { id } = req.query as BannerIdQuery;
 
     if (!id) {
-      res.status(HttpStatus.BAD_REQUEST).send('Category ID not provided');
+      res.status(HttpStatus.BAD_REQUEST).json({ success: false, message: 'Banner ID not provided' });
       return;
     }
 
     const deletedBanner = await bannerRepository.deleteById(id);
 
     if (!deletedBanner) {
-      res.status(HttpStatus.NOT_FOUND).send('Banner not found');
+      res.status(HttpStatus.NOT_FOUND).json({ success: false, message: 'Banner not found' });
       return;
     }
 
-    res.redirect('/admin/banner?deleted=true&status=deleted');
+    sendApiRedirect(req, res, '/admin/banner?deleted=true&status=deleted');
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };

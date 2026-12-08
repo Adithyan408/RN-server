@@ -5,6 +5,7 @@ import type { Types } from 'mongoose';
 import Razorpay from 'razorpay';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { normalizeCoupons, type RawCouponLike } from '../../../shared/utils/couponNormal.js';
 import { calculateBestOfferPrice } from '../../../shared/utils/offer.js';
 import {
@@ -64,7 +65,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.NOT_FOUND).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -78,7 +79,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
     if (retryType === 'redis') {
       const cached = await getPaymentState(userId);
       if (!cached) {
-        res.redirect('/orders?error=retry-expired');
+        sendApiRedirect(req, res, '/orders?error=retry-expired');
         return;
       }
 
@@ -96,7 +97,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
       const walletBalance = walletDoc?.balance ?? 0;
       const isWalletUsable = walletBalance >= cached.payableAmount;
 
-      res.render('payment', {
+      sendApiResponse(res, 'payment', {
         user: userData,
         addresses,
         selectedAddress,
@@ -119,14 +120,14 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
     if (retryType === 'db') {
       const orderId = query.orderId;
       if (!orderId) {
-        res.redirect('/orders');
+        sendApiRedirect(req, res, '/orders');
         return;
       }
 
       const order = await orderRepository.findFailedByOrderAndUserLean(orderId, userId);
 
       if (!order) {
-        res.redirect('/orders');
+        sendApiRedirect(req, res, '/orders');
         return;
       }
 
@@ -161,7 +162,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
       for (const item of order.items) {
         const product = await productRepository.findByIdLean(item.product);
         if (!product || product.stock < item.quantity) {
-          res.redirect(`/orders/${order.orderId}?error=item-unavailable`);
+          sendApiRedirect(req, res, `/orders/${order.orderId}?error=item-unavailable`);
           return;
         }
       }
@@ -192,7 +193,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
         createdAt: Date.now(),
       });
 
-      res.redirect(303, '/checkout/payment?retry=redis');
+      sendApiRedirect(req, res, '/checkout/payment?retry=redis');
       return;
     }
 
@@ -213,7 +214,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
       const walletBalance = walletDoc?.balance ?? 0;
       const isWalletUsable = walletBalance >= redisFallback.payableAmount;
 
-      res.render('payment', {
+      sendApiResponse(res, 'payment', {
         user: userData,
         addresses,
         selectedAddress,
@@ -252,7 +253,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
     );
 
     if (cart.length === 0) {
-      res.redirect('/cart');
+      sendApiRedirect(req, res, '/cart');
       return;
     }
 
@@ -323,7 +324,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
     const walletBalance = walletDoc?.balance ?? 0;
     const isWalletUsable = walletBalance >= payableAmount;
 
-    res.render('payment', {
+    sendApiResponse(res, 'payment', {
       user: userData,
       addresses,
       selectedAddress,
@@ -341,7 +342,7 @@ export const loadPayment = async (req: Request, res: Response): Promise<void> =>
     });
   } catch (error) {
     console.log('Load Payment Error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', {}, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -476,13 +477,13 @@ export const orderPlaced = async (req: Request, res: Response): Promise<void> =>
   try {
     userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     const cached = await getPaymentState(userId);
     if (!cached) {
-      res.redirect('/cart?error=payment-expired');
+      sendApiRedirect(req, res, '/cart?error=payment-expired');
       return;
     }
 
@@ -495,7 +496,7 @@ export const orderPlaced = async (req: Request, res: Response): Promise<void> =>
     paymentId = req.session.razorpayPaymentId ?? null;
 
     if (paymentMode === 'Razorpay' && !req.session.paymentSuccess) {
-      res.redirect('/payment-failed?reason=Payment not completed');
+      sendApiRedirect(req, res, '/payment-failed?reason=Payment not completed');
       return;
     }
 
@@ -623,7 +624,7 @@ export const orderPlaced = async (req: Request, res: Response): Promise<void> =>
     req.session.appliedCoupon = null;
     req.session.discountValue = null;
 
-    res.render('placed', {
+    sendApiResponse(res, 'placed', {
       user: userData,
       addresses,
       selectedAddress,
@@ -649,11 +650,11 @@ export const orderPlaced = async (req: Request, res: Response): Promise<void> =>
       }
 
       await clearPaymentState(userId);
-      res.redirect('/cart?error=out-of-stock-refunded');
+      sendApiRedirect(req, res, '/cart?error=out-of-stock-refunded');
       return;
     }
 
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', {}, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -661,14 +662,14 @@ export const paymentFailed = async (req: Request, res: Response): Promise<void> 
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     const cached = await getPaymentState(userId);
 
     if (!cached) {
-      res.render('failedPayment', {
+      sendApiResponse(res, 'failedPayment', {
         user: req.session.user,
         reason: 'Your payment session has expired. Please place the order again.',
         retryUrl: '/cart',
@@ -755,7 +756,7 @@ export const paymentFailed = async (req: Request, res: Response): Promise<void> 
     req.session.paymentSuccess = null;
     req.session.razorpayPaymentId = null;
 
-    res.render('failedPayment', {
+    sendApiResponse(res, 'failedPayment', {
       user: req.session.user,
       reason: query.reason || 'Your payment could not be completed.',
       retryUrl: '/checkout/payment?retry=true',
@@ -764,7 +765,7 @@ export const paymentFailed = async (req: Request, res: Response): Promise<void> 
     });
   } catch (error) {
     console.error('Payment Failed Controller Error:', error);
-    res.render('notFound');
+    sendApiResponse(res, 'notFound', {}, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -831,17 +832,17 @@ export const verifyRazorpayPayment = async (req: Request, res: Response): Promis
     const cached = await getPaymentState(userId);
 
     if (!cached) {
-      res.redirect('/payment-failed?reason=Payment session expired');
+      sendApiRedirect(req, res, '/payment-failed?reason=Payment session expired');
       return;
     }
 
     if (cached.razorpayOrderId !== razorpay_order_id) {
-      res.redirect('/payment-failed?reason=Invalid payment order');
+      sendApiRedirect(req, res, '/payment-failed?reason=Invalid payment order');
       return;
     }
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      res.redirect('/payment-failed?reason=Payment verification failed');
+      sendApiRedirect(req, res, '/payment-failed?reason=Payment verification failed');
       return;
     }
 
@@ -856,7 +857,7 @@ export const verifyRazorpayPayment = async (req: Request, res: Response): Promis
       req.session.paymentSuccess = null;
       req.session.razorpayPaymentId = null;
 
-      res.redirect('/payment-failed?reason=Payment verification failed');
+      sendApiRedirect(req, res, '/payment-failed?reason=Payment verification failed');
       return;
     }
 

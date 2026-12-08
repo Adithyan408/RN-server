@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { getParam } from '../../../shared/utils/request.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import { userRepository } from '../user/user.repository.js';
@@ -13,7 +14,7 @@ export const loadAddress = async (req: Request, res: Response): Promise<void> =>
     if (!userId) {
       req.session.status = 'error';
       req.session.message = 'No user logged in';
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -21,7 +22,7 @@ export const loadAddress = async (req: Request, res: Response): Promise<void> =>
     const addressDoc = await addressRepository.findByUserIdLean(userId);
     const addresses = addressDoc ? addressDoc.addresses : [];
 
-    res.render('address', {
+    sendApiResponse(res, 'address', {
       addresses,
       user: userData,
       editAddress: null,
@@ -32,7 +33,7 @@ export const loadAddress = async (req: Request, res: Response): Promise<void> =>
     req.session.status = 'error';
     req.session.message = 'Server error while loading addresses';
 
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/account');
+    sendApiRedirect(req, res, '/account', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 

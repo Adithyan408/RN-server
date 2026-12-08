@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import type { QueryFilter } from 'mongoose';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { calculateBestOfferPrice } from '../../../shared/utils/offer.js';
 import { getParam } from '../../../shared/utils/request.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
@@ -135,7 +136,7 @@ export const homeLoad = async (req: Request, res: Response): Promise<void> => {
     if (sort) queryParams.set('sort', sort);
     selectedLanguages.forEach((lang) => queryParams.append('languages', lang));
 
-    res.render('home', {
+    sendApiResponse(res, 'home', {
       user: userData,
       products: paginatedProducts,
       totalPages,
@@ -154,7 +155,7 @@ export const homeLoad = async (req: Request, res: Response): Promise<void> => {
     });
   } catch (error) {
     console.error('Home load error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notfound');
+    sendApiRedirect(req, res, '/notfound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -192,7 +193,7 @@ export const productDetails = async (req: Request, res: Response): Promise<void>
     const userId = extractSessionUserId(req.session.user);
 
     if (!productId) {
-      res.redirect('/');
+      sendApiRedirect(req, res, '/');
       return;
     }
 
@@ -206,14 +207,14 @@ export const productDetails = async (req: Request, res: Response): Promise<void>
 
     const productDoc = await productRepository.findById(productId);
     if (!productDoc) {
-      res.redirect('/');
+      sendApiRedirect(req, res, '/');
       return;
     }
 
     const categoryDoc = await categoryRepository.findByName(productDoc.category);
 
     if (!productDoc.isListed || !categoryDoc?.isListed) {
-      res.redirect('/');
+      sendApiRedirect(req, res, '/');
       return;
     }
 
@@ -261,7 +262,7 @@ export const productDetails = async (req: Request, res: Response): Promise<void>
     const isCategoryListed = categoryDoc.isListed ?? false;
     const user = userId ? await userRepository.findById(userId) : null;
 
-    res.render('productsDetails', {
+    sendApiResponse(res, 'productsDetails', {
       user,
       product,
       similarProducts,
@@ -273,7 +274,7 @@ export const productDetails = async (req: Request, res: Response): Promise<void>
     });
   } catch (error) {
     console.log(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notFound');
+    sendApiRedirect(req, res, '/notFound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 

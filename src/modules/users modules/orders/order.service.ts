@@ -5,6 +5,7 @@ import PDFDocument from 'pdfkit';
 import { creditWallet } from '../../../middlewares/walletHandler.js';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { getParam } from '../../../shared/utils/request.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import { productRepository } from '../products/product.repository.js';
@@ -40,13 +41,13 @@ export const getOrderDetailsPage = async (req: Request, res: Response): Promise<
   try {
     const orderId = getParam(req.params.orderId);
     if (!orderId) {
-      res.status(HttpStatus.NOT_FOUND).render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
       return;
     }
 
     const order = await orderRepository.findByOrderIdPopulatedLean(orderId);
     if (!order) {
-      res.status(HttpStatus.NOT_FOUND).render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -94,7 +95,7 @@ export const getOrderDetailsPage = async (req: Request, res: Response): Promise<
       order.status !== 'cancelled' &&
       Date.now() - new Date(order.createdAt ?? 0).getTime() <= SEVEN_DAYS;
 
-    res.render('orderDetails', {
+    sendApiResponse(res, 'orderDetails', {
       order: orderView,
       selectedAddress: order.address,
       isInvoiceAvailable,
@@ -103,7 +104,7 @@ export const getOrderDetailsPage = async (req: Request, res: Response): Promise<
     });
   } catch (err) {
     console.error('Order Details Error:', err);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -337,24 +338,24 @@ export const returnOrderItem = async (req: Request, res: Response): Promise<void
     const { returnReason } = req.body as Partial<ReturnOrderBody>;
 
     if (!orderId || !itemId) {
-      res.render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
       return;
     }
 
     const order = await orderRepository.findByOrderId(orderId);
     if (!order) {
-      res.render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
       return;
     }
 
     const item = order.items.id(itemId);
     if (!item || item.status !== 'delivered') {
-      res.status(HttpStatus.NOT_FOUND).render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
       return;
     }
 
     if (item.returnStatus !== 'none') {
-      res.status(HttpStatus.BAD_REQUEST).redirect(`/orders/${orderId}`);
+      sendApiRedirect(req, res, `/orders/${orderId}`, HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -364,10 +365,10 @@ export const returnOrderItem = async (req: Request, res: Response): Promise<void
     }
 
     await order.save();
-    res.redirect(`/orders/${orderId}`);
+    sendApiRedirect(req, res, `/orders/${orderId}`);
   } catch (err) {
     console.log('Return Item Error:', err);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -1006,7 +1007,7 @@ export const downloadInvoice = async (req: Request, res: Response): Promise<void
     doc.end();
   } catch (error) {
     console.log('Invoice Error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -1014,7 +1015,7 @@ export const getListOrders = async (req: Request, res: Response): Promise<void> 
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -1028,7 +1029,7 @@ export const getListOrders = async (req: Request, res: Response): Promise<void> 
       noResultsMessage = `No orders found with Order ID "${search}"`;
     }
 
-    res.render('orders', {
+    sendApiResponse(res, 'orders', {
       user: req.session.user,
       orders,
       search,
@@ -1036,6 +1037,6 @@ export const getListOrders = async (req: Request, res: Response): Promise<void> 
     });
   } catch (err) {
     console.error('Orders Page Error:', err);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };

@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { calculateBestOfferPrice } from '../../../shared/utils/offer.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import type { AddressBody } from '../address/address.types.js';
@@ -49,7 +50,7 @@ export const getCheckout = async (req: Request, res: Response): Promise<void> =>
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -98,11 +99,11 @@ export const getCheckout = async (req: Request, res: Response): Promise<void> =>
     }
 
     if (cart.length < 1) {
-      res.redirect('/');
+      sendApiRedirect(req, res, '/');
       return;
     }
 
-    res.render('checkout', {
+    sendApiResponse(res, 'checkout', {
       user: userData,
       cart,
       addresses,
@@ -110,7 +111,7 @@ export const getCheckout = async (req: Request, res: Response): Promise<void> =>
     });
   } catch (error) {
     console.log('Checkout Load Error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notfound');
+    sendApiRedirect(req, res, '/notfound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 

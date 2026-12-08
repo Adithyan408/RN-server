@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { QueryFilter } from 'mongoose';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { adminCategoryRepository } from './category.repository.js';
 import type {
   AdminCategoryBody,
@@ -50,7 +51,7 @@ export const categoryLoad = async (req: Request, res: Response): Promise<void> =
 
     const totalPages = Math.ceil(totalCategories / limit);
 
-    res.render('category', {
+    sendApiResponse(res, 'category', {
       data: categoryData,
       currentPage: page,
       totalPages,
@@ -59,7 +60,7 @@ export const categoryLoad = async (req: Request, res: Response): Promise<void> =
       search,
     });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -69,10 +70,15 @@ export const postCategory = async (req: Request, res: Response): Promise<void> =
 
   try {
     if (!categoryName) {
-      res.status(HttpStatus.NOT_FOUND).render('addCategory', {
-        errorMessage: 'Both category name and number are required.',
-        category: { categoryName },
-      });
+      sendApiResponse(
+        res,
+        'addCategory',
+        {
+          errorMessage: 'Both category name and number are required.',
+          category: { categoryName },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -80,10 +86,15 @@ export const postCategory = async (req: Request, res: Response): Promise<void> =
     const existingCategory = await adminCategoryRepository.findByNormalizedName(normalizedName);
 
     if (existingCategory) {
-      res.status(HttpStatus.BAD_REQUEST).render('addCategory', {
-        errorMessage: 'Category already exists.',
-        category: { categoryName },
-      });
+      sendApiResponse(
+        res,
+        'addCategory',
+        {
+          errorMessage: 'Category already exists.',
+          category: { categoryName },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -104,7 +115,7 @@ export const postCategory = async (req: Request, res: Response): Promise<void> =
 
     const totalPages = Math.ceil(totalCategories / limit);
 
-    res.render('category', {
+    sendApiResponse(res, 'category', {
       data: categories,
       currentPage: page,
       totalPages,
@@ -114,7 +125,7 @@ export const postCategory = async (req: Request, res: Response): Promise<void> =
       search: '',
     });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ error: 'Internal Server Error' });
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, error: 'Internal Server Error' });
   }
 };
 
@@ -122,9 +133,9 @@ export const getCategory = async (req: Request, res: Response): Promise<void> =>
   try {
     const { id: categoryId } = req.query as AdminCategoryIdQuery;
     const category = categoryId ? await adminCategoryRepository.findById(categoryId) : null;
-    res.render('addCategory', { category });
+    sendApiResponse(res, 'addCategory', { category });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -134,9 +145,9 @@ export const getListCategory = async (req: Request, res: Response): Promise<void
     if (id) {
       await adminCategoryRepository.setListedStatus(id, true);
     }
-    res.redirect(`/admin/category?page=${page}`);
+    sendApiRedirect(req, res, `/admin/category?page=${page}`);
   } catch {
-    res.redirect('/admin/pageerror');
+    sendApiRedirect(req, res, '/admin/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -146,9 +157,9 @@ export const getunlistCategory = async (req: Request, res: Response): Promise<vo
     if (id) {
       await adminCategoryRepository.setListedStatus(id, false);
     }
-    res.redirect(`/admin/category?page=${page}`);
+    sendApiRedirect(req, res, `/admin/category?page=${page}`);
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/pageerror');
+    sendApiRedirect(req, res, '/admin/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -158,7 +169,7 @@ export const getEditCategory = async (req: Request, res: Response): Promise<void
     const category = id ? await adminCategoryRepository.findById(id) : null;
 
     if (!category) {
-      res.status(HttpStatus.NOT_FOUND).redirect('/pageerror');
+      sendApiRedirect(req, res, '/pageerror', HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -172,10 +183,10 @@ export const getEditCategory = async (req: Request, res: Response): Promise<void
         : '',
     };
 
-    res.render('editCategory', { category: formattedCategory });
+    sendApiResponse(res, 'editCategory', { category: formattedCategory });
   } catch (error) {
     console.log(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -186,7 +197,7 @@ export const postEditCategory = async (req: Request, res: Response): Promise<voi
       req.body as Partial<AdminCategoryBody>;
 
     if (!id || !categoryName) {
-      res.status(HttpStatus.BAD_REQUEST).redirect('/pageerror');
+      sendApiRedirect(req, res, '/pageerror', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -198,19 +209,24 @@ export const postEditCategory = async (req: Request, res: Response): Promise<voi
 
     if (existingCategory) {
       const category = await adminCategoryRepository.findById(id);
-      res.status(HttpStatus.BAD_REQUEST).render('editCategory', {
-        errorMessage: 'Category already exists.',
-        category: {
-          ...(category ? category.toObject() : {}),
-          categoryName,
-          startDate: category?.offer?.startDate
-            ? category.offer.startDate.toISOString().split('T')[0]
-            : '',
-          endDate: category?.offer?.endDate
-            ? category.offer.endDate.toISOString().split('T')[0]
-            : '',
+      sendApiResponse(
+        res,
+        'editCategory',
+        {
+          errorMessage: 'Category already exists.',
+          category: {
+            ...(category ? category.toObject() : {}),
+            categoryName,
+            startDate: category?.offer?.startDate
+              ? category.offer.startDate.toISOString().split('T')[0]
+              : '',
+            endDate: category?.offer?.endDate
+              ? category.offer.endDate.toISOString().split('T')[0]
+              : '',
+          },
         },
-      });
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -221,13 +237,15 @@ export const postEditCategory = async (req: Request, res: Response): Promise<voi
     });
 
     if (updatedCategory) {
-      res.redirect('/admin/category?status=updated');
+      sendApiRedirect(req, res, '/admin/category?status=updated');
     } else {
-      res.json({ message: ERROR_MESSAGES.SERVER.INTERNAL_ERROR });
+      res
+        .status(HttpStatus.NOT_FOUND)
+        .json({ success: false, message: ERROR_MESSAGES.SERVER.INTERNAL_ERROR });
     }
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -236,19 +254,19 @@ export const categoryDelete = async (req: Request, res: Response): Promise<void>
     const { id } = req.query as AdminCategoryIdQuery;
 
     if (!id) {
-      res.status(HttpStatus.BAD_REQUEST).send('Category ID not provided');
+      res.status(HttpStatus.BAD_REQUEST).json({ success: false, message: 'Category ID not provided' });
       return;
     }
 
     const deletedCategory = await adminCategoryRepository.deleteById(id);
 
     if (!deletedCategory) {
-      res.status(HttpStatus.NOT_FOUND).send('Category not found');
+      res.status(HttpStatus.NOT_FOUND).json({ success: false, message: 'Category not found' });
       return;
     }
 
-    res.redirect('/admin/category?deleted=true&status=deleted');
+    sendApiRedirect(req, res, '/admin/category?deleted=true&status=deleted');
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };

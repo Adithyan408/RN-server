@@ -1,25 +1,20 @@
 import type { NextFunction, Request, Response } from 'express';
 import User from '../modules/users modules/user/user.model.js';
 import { HttpStatus } from '../shared/constants/httpStatus.js';
-import { wantsJson } from '../shared/utils/request.js';
 import { extractSessionUserId } from '../shared/utils/session.js';
 
 const rejectUnauthenticated = (
-  req: Request,
+  _req: Request,
   res: Response,
   redirectPath: string,
   message: string,
 ): void => {
-  if (wantsJson(req)) {
-    res.status(HttpStatus.UNAUTHORIZED).json({
-      success: false,
-      authenticated: false,
-      message,
-      redirectTo: redirectPath,
-    });
-    return;
-  }
-  res.redirect(redirectPath);
+  res.status(HttpStatus.UNAUTHORIZED).json({
+    success: false,
+    authenticated: false,
+    message,
+    redirectTo: redirectPath,
+  });
 };
 
 export const userAuth = async (
@@ -79,14 +74,10 @@ export const adminAuth = async (
     next();
   } catch (error) {
     console.error('Admin Auth Error:', error);
-    if (wantsJson(req)) {
-      res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
-        success: false,
-        message: 'Admin authentication error',
-        redirectTo: '/admin/pageerror',
-      });
-      return;
-    }
-    res.redirect('/pageerror');
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      message: 'Admin authentication error',
+      redirectTo: '/admin/pageerror',
+    });
   }
 };

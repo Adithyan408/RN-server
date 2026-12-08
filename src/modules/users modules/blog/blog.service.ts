@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 import sanitizeHtml from 'sanitize-html';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { getParam } from '../../../shared/utils/request.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import { userRepository } from '../user/user.repository.js';
@@ -51,14 +52,14 @@ export const listBlog = async (req: Request, res: Response): Promise<void> => {
     const blogs = await enrichBlogsWithStats(rawBlogs, userId);
     const user = userId ? await userRepository.findById(userId) : null;
 
-    res.render('blog', {
+    sendApiResponse(res, 'blog', {
       blogs,
       user,
       baseUrl: `${req.protocol}://${req.get('host')}`,
     });
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('Failed to load blogs');
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, message: 'Failed to load blogs' });
   }
 };
 
@@ -87,7 +88,7 @@ export const singleBlog = async (req: Request, res: Response): Promise<void> => 
     ]);
 
     const blogUrl = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
-    res.render('blog-details', {
+    sendApiResponse(res, 'blog-details', {
       blog,
       likeCount,
       userLiked,
@@ -97,18 +98,21 @@ export const singleBlog = async (req: Request, res: Response): Promise<void> => 
     });
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('error', {
-      message: 'Failed to load blog',
-    });
+    sendApiResponse(
+      res,
+      'error',
+      { message: 'Failed to load blog' },
+      HttpStatus.INTERNAL_SERVER_ERROR,
+    );
   }
 };
 
 export const loadCreateBlog = async (_req: Request, res: Response): Promise<void> => {
   try {
-    res.render('createBlog');
+    sendApiResponse(res, 'createBlog');
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('Failed to load page');
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, message: 'Failed to load page' });
   }
 };
 
@@ -116,14 +120,14 @@ export const createBlog = async (req: Request, res: Response): Promise<void> => 
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     const { title, content } = req.body as Partial<CreateBlogBody>;
 
     if (!title || !content) {
-      res.status(HttpStatus.BAD_REQUEST).send('All fields are required');
+      res.status(HttpStatus.BAD_REQUEST).json({ success: false, message: 'All fields are required' });
       return;
     }
 
@@ -141,10 +145,10 @@ export const createBlog = async (req: Request, res: Response): Promise<void> => 
       author: userId,
     });
 
-    res.redirect('/blog');
+    sendApiRedirect(req, res, '/blog');
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('Failed to create blog');
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, message: 'Failed to create blog' });
   }
 };
 
@@ -263,7 +267,7 @@ export const getSavedBlog = async (req: Request, res: Response): Promise<void> =
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -287,7 +291,7 @@ export const getSavedBlog = async (req: Request, res: Response): Promise<void> =
       );
 
     const users = await userRepository.findById(userId);
-    res.render('savedBlogs', {
+    sendApiResponse(res, 'savedBlogs', {
       users,
       blogs,
       user: req.session.user,
@@ -302,7 +306,7 @@ export const getStories = async (req: Request, res: Response): Promise<void> => 
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -310,7 +314,7 @@ export const getStories = async (req: Request, res: Response): Promise<void> => 
     const blogs = await enrichBlogsWithStats(rawBlogs, userId);
     const user = await userRepository.findById(userId);
 
-    res.render('myStories', {
+    sendApiResponse(res, 'myStories', {
       blogs,
       user,
     });
@@ -369,7 +373,7 @@ export const editBlogGet = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    res.render('edit-blog', { blog });
+    sendApiResponse(res, 'edit-blog', { blog });
   } catch {
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false });
   }
@@ -381,14 +385,14 @@ export const editBlogPost = async (req: Request, res: Response): Promise<void> =
     const blogId = getParam(req.params.id);
 
     if (!blogId || !title || !content) {
-      res.status(HttpStatus.BAD_REQUEST).redirect('/notfound');
+      sendApiRedirect(req, res, '/notfound', HttpStatus.BAD_REQUEST);
       return;
     }
 
     await blogRepository.updateById(blogId, { title, content });
-    res.redirect(`/blogs/${blogId}`);
+    sendApiRedirect(req, res, `/blogs/${blogId}`);
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notfound');
+    sendApiRedirect(req, res, '/notfound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -463,10 +467,10 @@ export const searchBlogs = async (req: Request, res: Response): Promise<void> =>
       ? await blogRepository.searchPublicBlogs(query)
       : await blogRepository.findPublicBlogsLean();
 
-    res.render('blogList', { blogs });
+    sendApiResponse(res, 'blogList', { blogs });
   } catch (error) {
     console.error('Search error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('');
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, blogs: [] });
   }
 };
 
@@ -519,7 +523,7 @@ export const getInsights = async (req: Request, res: Response): Promise<void> =>
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -539,7 +543,7 @@ export const getInsights = async (req: Request, res: Response): Promise<void> =>
     ]);
 
     const interactions = likesMade + commentsMade;
-    res.render('blogInsights', {
+    sendApiResponse(res, 'blogInsights', {
       likes: likesReceived,
       comments: commentsReceived,
       posts: postsCount,

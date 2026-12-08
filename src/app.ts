@@ -6,7 +6,6 @@ import passport from './config/passport.js';
 import { generateBreadcrumbs } from './middlewares/breadCrumb.js';
 import cartCountMiddleware from './middlewares/cartCounter.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
-import { jsonNegotiationMiddleware } from './middlewares/jsonNegotiation.js';
 import userSessionMiddleware from './middlewares/userSession.js';
 import adminRoutes from './modules/admin modules/admin/admin.routes.js';
 import adminBannerRoutes from './modules/admin modules/banner/banner.routes.js';
@@ -31,6 +30,17 @@ import wishlistRoutes from './modules/users modules/wishlist/wishlist.routes.js'
 
 const app = express();
 
+// Trust first reverse proxy (Render/Nginx) so secure session cookies work behind TLS termination.
+app.set('trust proxy', 1);
+
+const isHttpsDeployment =
+  process.env.COOKIE_SECURE === 'true' ||
+  (process.env.NODE_ENV === 'production' &&
+    Boolean(
+      process.env.CLIENT_URL?.startsWith('https://') ||
+        process.env.CORS_ORIGIN?.includes('https://'),
+    ));
+
 app.use(
   cors({
     origin:
@@ -46,11 +56,18 @@ app.use(express.urlencoded({ extended: true }));
 app.get('/api/health', (_req, res) => {
   res.status(200).json({
     success: true,
+    message: 'ReadNest API is running',
     status: 'ok',
     environment: process.env.NODE_ENV ?? 'development',
     timestamp: new Date().toISOString(),
   });
 });
+
+const sessionCookieConfig = {
+  httpOnly: true,
+  secure: isHttpsDeployment,
+  sameSite: (isHttpsDeployment ? 'none' : 'lax') as 'none' | 'lax',
+};
 
 const userSession = session({
   name: 'user.sid',
@@ -58,8 +75,7 @@ const userSession = session({
   resave: false,
   saveUninitialized: false,
   cookie: {
-    httpOnly: true,
-    sameSite: 'lax',
+    ...sessionCookieConfig,
     maxAge: Number(process.env.SESSION_MAX_AGE) || 24 * 60 * 60 * 1000,
   },
 });
@@ -70,14 +86,12 @@ const adminSession = session({
   resave: false,
   saveUninitialized: false,
   cookie: {
-    httpOnly: true,
-    sameSite: 'lax',
+    ...sessionCookieConfig,
     maxAge: Number(process.env.ADMIN_SESSION_MAX_AGE) || 24 * 60 * 60 * 1000,
   },
 });
 
 app.use(generateBreadcrumbs);
-app.use(jsonNegotiationMiddleware);
 
 // Admin routes isolated with admin.sid session
 const adminRouter = express.Router();

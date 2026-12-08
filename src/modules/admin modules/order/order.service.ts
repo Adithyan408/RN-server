@@ -3,6 +3,7 @@ import type { QueryFilter } from 'mongoose';
 import { creditWallet } from '../../../middlewares/walletHandler.js';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { getParam } from '../../../shared/utils/request.js';
 import { adminOrderRepository } from './order.repository.js';
 import type {
@@ -70,7 +71,7 @@ export const loadOrders = async (req: Request, res: Response): Promise<void> => 
 
     const totalPages = Math.ceil(totalOrders / limit);
 
-    res.render('orderList', {
+    sendApiResponse(res, 'orderList', {
       orders: finalOrders,
       currentPage: page,
       totalPages,
@@ -79,7 +80,7 @@ export const loadOrders = async (req: Request, res: Response): Promise<void> => 
     });
   } catch (error) {
     console.error('Admin Orders Error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('admin-error');
+    sendApiResponse(res, 'admin-error', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -87,20 +88,20 @@ export const orderDetails = async (req: Request, res: Response): Promise<void> =
   try {
     const orderId = getParam(req.params.orderId);
     if (!orderId) {
-      res.status(HttpStatus.NOT_FOUND).render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
       return;
     }
 
     const order = await adminOrderRepository.findByOrderIdDetailedLean(orderId);
     if (!order) {
-      res.status(HttpStatus.NOT_FOUND).render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
       return;
     }
 
-    res.render('orderItems', { order });
+    sendApiResponse(res, 'orderItems', { order });
   } catch (error) {
     console.log('Order Details Error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('admin-error');
+    sendApiResponse(res, 'admin-error', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 

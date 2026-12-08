@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import type { QueryFilter } from 'mongoose';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import type { IUser } from '../../users modules/user/user.types.js';
 import { customerRepository } from './customer.repository.js';
 import type { CustomerBlockBody, CustomerListQuery } from './customer.types.js';
@@ -27,7 +28,7 @@ export const loadCustomer = async (req: Request, res: Response): Promise<void> =
 
     const totalPages = Math.ceil(count / limit);
 
-    res.render('customer', {
+    sendApiResponse(res, 'customer', {
       data: userData,
       totalPages,
       currentPage: page,
@@ -35,7 +36,7 @@ export const loadCustomer = async (req: Request, res: Response): Promise<void> =
     });
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('admin-error');
+    sendApiResponse(res, 'admin-error', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 

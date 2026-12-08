@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import type { QueryFilter } from 'mongoose';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import User from '../../users modules/user/user.model.js';
 import { couponRepository } from './coupon.repository.js';
 import type {
@@ -33,7 +34,7 @@ export const loadCoupon = async (req: Request, res: Response): Promise<void> => 
     const status = req.session.status;
     req.session.status = null;
 
-    res.render('coupon', {
+    sendApiResponse(res, 'coupon', {
       data: coupons,
       totalPages,
       currentPage: page,
@@ -42,17 +43,17 @@ export const loadCoupon = async (req: Request, res: Response): Promise<void> => 
     });
   } catch (error) {
     console.error('Load Coupon Error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/error');
+    sendApiRedirect(req, res, '/admin/error', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
-export const loadAddCoupon = async (_req: Request, res: Response): Promise<void> => {
+export const loadAddCoupon = async (req: Request, res: Response): Promise<void> => {
   try {
     const users = await User.find({}, 'name email').lean().exec();
-    res.render('addCoupon', { users });
+    sendApiResponse(res, 'addCoupon', { users });
   } catch (error) {
     console.log('Error loading add coupon page:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/error');
+    sendApiRedirect(req, res, '/admin/error', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -66,7 +67,7 @@ export const postAddCoupon = async (req: Request, res: Response): Promise<void> 
         type: 'error',
         message: 'All fields are required',
       };
-      res.status(HttpStatus.BAD_REQUEST).redirect('/admin/coupon/addCoupon');
+      sendApiRedirect(req, res, '/admin/coupon/addCoupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -82,13 +83,13 @@ export const postAddCoupon = async (req: Request, res: Response): Promise<void> 
         type: 'error',
         message: 'Expiry date must be a future date!',
       };
-      res.redirect('/admin/coupon/addCoupon');
+      sendApiRedirect(req, res, '/admin/coupon/addCoupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
     if (expiryDate <= startDate) {
       req.session.status = 'Expiry date must be later than start date!';
-      res.redirect('/admin/coupon');
+      sendApiRedirect(req, res, '/admin/coupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -97,7 +98,7 @@ export const postAddCoupon = async (req: Request, res: Response): Promise<void> 
 
     if (existingCoupon) {
       req.session.status = 'Coupon code already exists!';
-      res.redirect('/admin/coupon/addCoupon');
+      sendApiRedirect(req, res, '/admin/coupon/addCoupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -117,11 +118,11 @@ export const postAddCoupon = async (req: Request, res: Response): Promise<void> 
       message: 'Coupon updated successfully!',
     };
 
-    res.redirect('/admin/coupon');
+    sendApiRedirect(req, res, '/admin/coupon');
   } catch (error) {
     console.error('Error adding coupon:', error);
     req.session.status = 'Error creating coupon!';
-    res.redirect('/admin/coupon/addCoupon');
+    sendApiRedirect(req, res, '/admin/coupon/addCoupon', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -132,7 +133,7 @@ export const updateCoupon = async (req: Request, res: Response): Promise<void> =
 
     if (!id || !code || !expiry) {
       req.session.status = 'Invalid coupon ID';
-      res.redirect('/admin/coupon');
+      sendApiRedirect(req, res, '/admin/coupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -147,20 +148,20 @@ export const updateCoupon = async (req: Request, res: Response): Promise<void> =
 
     if (Number.isNaN(expiryDate.getTime()) || expiryDate <= today) {
       req.session.status = 'Expiry date must be a future date!';
-      res.redirect('/admin/coupon');
+      sendApiRedirect(req, res, '/admin/coupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
     if (expiryDate <= startDate) {
       req.session.status = 'Expiry date must be later than start date!';
-      res.redirect('/admin/coupon');
+      sendApiRedirect(req, res, '/admin/coupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
     const coupon = await couponRepository.findById(id);
     if (!coupon) {
       req.session.status = 'Coupon not found!';
-      res.redirect('/admin/coupon');
+      sendApiRedirect(req, res, '/admin/coupon', HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -175,11 +176,11 @@ export const updateCoupon = async (req: Request, res: Response): Promise<void> =
     await coupon.save();
 
     req.session.status = 'Coupon updated successfully!';
-    res.redirect('/admin/coupon');
+    sendApiRedirect(req, res, '/admin/coupon');
   } catch (error) {
     console.log('Error updating coupon:', error);
     req.session.status = 'Error updating coupon!';
-    res.redirect('/admin/coupon');
+    sendApiRedirect(req, res, '/admin/coupon', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -192,7 +193,7 @@ export const deleteCoupon = async (req: Request, res: Response): Promise<void> =
         type: 'error',
         message: 'Invalid coupon ID',
       };
-      res.redirect('/admin/coupon');
+      sendApiRedirect(req, res, '/admin/coupon', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -203,7 +204,7 @@ export const deleteCoupon = async (req: Request, res: Response): Promise<void> =
         type: 'error',
         message: ' coupon not Found',
       };
-      res.redirect('/admin/coupon');
+      sendApiRedirect(req, res, '/admin/coupon', HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -212,10 +213,10 @@ export const deleteCoupon = async (req: Request, res: Response): Promise<void> =
       message: 'Coupon deleted successfully',
     };
 
-    res.redirect('/admin/coupon');
+    sendApiRedirect(req, res, '/admin/coupon');
   } catch (error) {
     console.log('Error deleting coupon:', error);
     req.session.status = 'Error deleting coupon!';
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/admin/coupon');
+    sendApiRedirect(req, res, '/admin/coupon', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };

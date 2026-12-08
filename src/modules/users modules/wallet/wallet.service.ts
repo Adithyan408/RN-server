@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import Razorpay from 'razorpay';
 import { creditWallet, debitWallet } from '../../../middlewares/walletHandler.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { getPaymentState } from '../../../shared/utils/paymentCache.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import { walletRepository } from './wallet.repository.js';
@@ -27,7 +28,7 @@ export const loadWallet = async (req: Request, res: Response): Promise<void> => 
 
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -65,7 +66,7 @@ export const loadWallet = async (req: Request, res: Response): Promise<void> => 
 
     wallet.transactions = paginatedTransactions;
 
-    res.render('wallet', {
+    sendApiResponse(res, 'wallet', {
       wallet,
       totalRefunds,
       totalSpent,
@@ -75,7 +76,7 @@ export const loadWallet = async (req: Request, res: Response): Promise<void> => 
     });
   } catch (err) {
     console.error('Wallet Load Error:', err);
-    res.status(HttpStatus.BAD_REQUEST).redirect('/pageerror');
+    sendApiRedirect(req, res, '/pageerror', HttpStatus.BAD_REQUEST);
   }
 };
 

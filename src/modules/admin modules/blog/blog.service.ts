@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { getParam } from '../../../shared/utils/request.js';
 import { adminBlogRepository } from './blog.repository.js';
 import type { AdminBlogSearchQuery, AdminBlogWithStats } from './blog.types.js';
@@ -21,13 +22,13 @@ export const getBlogs = async (_req: Request, res: Response): Promise<void> => {
       commentCount: commentMap[blog._id.toString()] ?? 0,
     }));
 
-    res.render('blogs', {
+    sendApiResponse(res, 'blogs', {
       blogs,
       user,
     });
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('Failed to load blogs');
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, message: 'Failed to load blogs' });
   }
 };
 
@@ -37,13 +38,13 @@ export const getBlogDetails = async (req: Request, res: Response): Promise<void>
     const admin = req.session.admin;
 
     if (!blogId) {
-      res.status(HttpStatus.NOT_FOUND).render('404');
+      sendApiResponse(res, '404', { message: 'Blog not found' }, HttpStatus.NOT_FOUND);
       return;
     }
 
     const blog = await adminBlogRepository.findByIdWithAuthorLean(blogId);
     if (!blog) {
-      res.status(HttpStatus.NOT_FOUND).render('404');
+      sendApiResponse(res, '404', { message: 'Blog not found' }, HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -52,7 +53,7 @@ export const getBlogDetails = async (req: Request, res: Response): Promise<void>
       adminBlogRepository.findCommentsByBlogLean(blogId),
     ]);
 
-    res.render('detailed-blog', {
+    sendApiResponse(res, 'detailed-blog', {
       blog,
       comments,
       likeCount,
@@ -60,7 +61,9 @@ export const getBlogDetails = async (req: Request, res: Response): Promise<void>
     });
   } catch (error) {
     console.error('Admin blog detail error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('Failed to load blog details');
+    res
+      .status(HttpStatus.INTERNAL_SERVER_ERROR)
+      .json({ success: false, message: 'Failed to load blog details' });
   }
 };
 
@@ -116,7 +119,7 @@ export const deleteCommentAdmin = async (req: Request, res: Response): Promise<v
 export const adminBlogSearch = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!req.session.admin) {
-      res.status(HttpStatus.UNAUTHORIZED).send('');
+      res.status(HttpStatus.UNAUTHORIZED).json({ success: false, blogs: [] });
       return;
     }
 
@@ -127,9 +130,9 @@ export const adminBlogSearch = async (req: Request, res: Response): Promise<void
       ? await adminBlogRepository.searchBlogs(query)
       : await adminBlogRepository.findAllLean();
 
-    res.render('blogListAdmin', { blogs });
+    sendApiResponse(res, 'blogListAdmin', { blogs });
   } catch (error) {
     console.error('Search error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).send('');
+    res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ success: false, blogs: [] });
   }
 };

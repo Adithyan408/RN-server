@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import type { NextFunction, Request, Response } from 'express';
 import passport from '../../../config/passport.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import {
   generateOtp,
@@ -21,41 +22,37 @@ import Coupon from '../../admin modules/coupon/coupon.model.js';
 import ReferralReward from './referralReward.model.js';
 
 export const notfound = async (_req: Request, res: Response): Promise<void> => {
-  try {
-    res.render('notFound');
-  } catch {
-    res.redirect('/notfound');
-  }
+  sendApiResponse(res, 'notFound', undefined, HttpStatus.NOT_FOUND);
 };
 
 export const getSignup = async (req: Request, res: Response): Promise<void> => {
   try {
     const message = req.session.message ?? null;
     req.session.message = null;
-    res.render('signup', { message });
+    sendApiResponse(res, 'signup', { message });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
 export const getLogin = async (req: Request, res: Response): Promise<void> => {
   try {
     if (req.session.user) {
-      res.redirect('/');
+      sendApiRedirect(req, res, '/');
       return;
     }
 
     if (req.session.message) {
       const message = req.session.message;
       req.session.message = null;
-      res.render('login', { message });
+      sendApiResponse(res, 'login', { message });
       return;
     }
 
-    res.render('login');
+    sendApiResponse(res, 'login');
   } catch (error) {
     console.error(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notfound');
+    sendApiRedirect(req, res, '/notfound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -64,7 +61,7 @@ export const postLogin = async (req: Request, res: Response): Promise<void> => {
     const { email, password } = req.body as Partial<LoginBody>;
     if (!email || !password) {
       req.session.message = 'Email and password are required';
-      res.status(HttpStatus.BAD_REQUEST).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -72,17 +69,17 @@ export const postLogin = async (req: Request, res: Response): Promise<void> => {
 
     if (!findUser) {
       req.session.message = 'User not found';
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
     if (findUser.isBlocked) {
       req.session.message = 'User is Blocked by Admin';
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
     if (!findUser.password) {
       req.session.message = 'Invalid Credentials';
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -90,15 +87,15 @@ export const postLogin = async (req: Request, res: Response): Promise<void> => {
 
     if (!passwordMatch) {
       req.session.message = 'Invalide Credentials';
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     req.session.user = { _id: findUser._id };
-    res.redirect('/');
+    sendApiRedirect(req, res, '/');
   } catch {
     req.session.message = 'Please try again';
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/login');
+    sendApiRedirect(req, res, '/login', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -109,20 +106,20 @@ export const postSignup = async (req: Request, res: Response): Promise<void> => 
 
     if (!name || !email || !password || !confirmPassword) {
       req.session.message = 'All fields are required';
-      res.status(HttpStatus.BAD_REQUEST).redirect('/signup');
+      sendApiRedirect(req, res, '/signup', HttpStatus.BAD_REQUEST);
       return;
     }
 
     if (password !== confirmPassword) {
       req.session.message = 'Passwords do not match';
-      res.redirect('/signup');
+      sendApiRedirect(req, res, '/signup', HttpStatus.BAD_REQUEST);
       return;
     }
 
     const existingUser = await userRepository.findByEmail(email);
     if (existingUser) {
       req.session.message = 'User with this email already exists';
-      res.redirect('/signup');
+      sendApiRedirect(req, res, '/signup', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -135,13 +132,13 @@ export const postSignup = async (req: Request, res: Response): Promise<void> => 
 
       if (!referredUser) {
         req.session.message = 'Invalid referral code';
-        res.redirect('/signup');
+        sendApiRedirect(req, res, '/signup', HttpStatus.BAD_REQUEST);
         return;
       }
 
       if (referredUser.email.toLowerCase() === email.toLowerCase()) {
         req.session.message = 'You cannot use your own referral code';
-        res.redirect('/signup');
+        sendApiRedirect(req, res, '/signup', HttpStatus.BAD_REQUEST);
         return;
       }
     }
@@ -163,11 +160,11 @@ export const postSignup = async (req: Request, res: Response): Promise<void> => 
       referredBy: referredUser ? referredUser.referralCode : null,
     };
 
-    res.redirect(`/verify-otp?email=${encodeURIComponent(email)}`);
+    sendApiRedirect(req, res, `/verify-otp?email=${encodeURIComponent(email)}`);
     console.log('OTP sent:', otp);
   } catch (error) {
     console.error('Signup error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notfound');
+    sendApiRedirect(req, res, '/notfound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -261,7 +258,7 @@ export const otpVerify = async (req: Request, res: Response): Promise<void> => {
 
 export const verifyLoad = async (req: Request, res: Response): Promise<void> => {
   const { forgot, email } = req.query as VerifyQuery;
-  res.render('verify-otp', {
+  sendApiResponse(res, 'verify-otp', {
     email,
     fromForgotPassword: forgot === 'true',
   });
@@ -339,16 +336,16 @@ export const profileLoad = async (req: Request, res: Response): Promise<void> =>
     const status = req.session.status;
     const userId = extractSessionUserId(req.session?.user);
     if (!userId) {
-      res.redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
     const userData = await userRepository.findByIdLean(userId);
     req.session.message = null;
     req.session.status = null;
-    res.render('profile', { user: userData, message, status });
+    sendApiResponse(res, 'profile', { user: userData, message, status });
   } catch (error) {
     console.log(error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -356,18 +353,18 @@ export const logoutLoad = (req: Request, res: Response): void => {
   req.logout((err: unknown) => {
     if (err) {
       console.error('Logout error:', err);
-      res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+      sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
       return;
     }
 
     req.session.destroy((destroyErr: unknown) => {
       if (destroyErr) {
         console.error('Session destroy error:', destroyErr);
-        res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+        sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
         return;
       }
       res.clearCookie('user.sid');
-      res.redirect('/');
+      sendApiRedirect(req, res, '/');
     });
   });
 };

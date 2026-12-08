@@ -4,6 +4,7 @@ import cloudinary from '../../../config/cloudinary.js';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
 import { CLOUDINARY_UPLOAD_FOLDER } from '../../../shared/constants/upload.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import {
   generateOtp,
@@ -30,12 +31,12 @@ const extractCloudinaryPublicId = (imageUrl: string): string | undefined => {
   return filename?.split('.')[0];
 };
 
-export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
+export const forgotPassword = async (_req: Request, res: Response): Promise<void> => {
   try {
-    const { error } = req.query as ForgotPasswordQuery;
-    res.render('forgot-password', { error });
+    const { error } = _req.query as ForgotPasswordQuery;
+    sendApiResponse(res, 'forgot-password', { error });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', {}, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -43,13 +44,13 @@ export const forgotEmail = async (req: Request, res: Response): Promise<void> =>
   try {
     const { email } = req.body as Partial<ForgotEmailBody>;
     if (!email) {
-      res.status(HttpStatus.BAD_REQUEST).redirect('/forgot-password?error=Email is required');
+      sendApiRedirect(req, res, '/forgot-password?error=Email is required', HttpStatus.BAD_REQUEST);
       return;
     }
 
     const findUser = await profileRepository.findUserByEmail(email);
     if (!findUser) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/forgot-password?error=User does not exist');
+      sendApiRedirect(req, res, '/forgot-password?error=User does not exist', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -57,9 +58,12 @@ export const forgotEmail = async (req: Request, res: Response): Promise<void> =>
     const emailSent = await sendVerificationEmail(findUser.name, email, otp);
 
     if (!emailSent) {
-      res.status(HttpStatus.BAD_REQUEST).render('forgot-password', {
-        message: "Can't send Email , Try after some time",
-      });
+      sendApiResponse(
+        res,
+        'forgot-password',
+        { message: "Can't send Email , Try after some time" },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -69,10 +73,10 @@ export const forgotEmail = async (req: Request, res: Response): Promise<void> =>
     };
     req.session.userData = { email };
 
-    res.redirect(`/verify-otp?forgot=true&email=${encodeURIComponent(email)}`);
+    sendApiRedirect(req, res, `/verify-otp?forgot=true&email=${encodeURIComponent(email)}`);
     console.log('otp sent', otp);
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notfound');
+    sendApiRedirect(req, res, '/notfound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -87,9 +91,12 @@ export const forgotVerify = async (req: Request, res: Response): Promise<void> =
       Date.now() > storedOtp.expiresAt
     ) {
       req.session.userOtp = null;
-      res.render('verify-otp', {
-        message: 'OTP expired. Please request a new one.',
-      });
+      sendApiResponse(
+        res,
+        'verify-otp',
+        { message: 'OTP expired. Please request a new one.' },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -98,7 +105,12 @@ export const forgotVerify = async (req: Request, res: Response): Promise<void> =
       req.session.userOtp = null;
 
       if (!email) {
-        res.render('verify-otp', { message: 'Session expired. Please try again.' });
+        sendApiResponse(
+          res,
+          'verify-otp',
+          { message: 'Session expired. Please try again.' },
+          HttpStatus.BAD_REQUEST,
+        );
         return;
       }
 
@@ -110,13 +122,19 @@ export const forgotVerify = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    res.render('verify-otp', {
-      message: 'Invalid OTP. Please try again.',
-    });
+    sendApiResponse(
+      res,
+      'verify-otp',
+      { message: 'Invalid OTP. Please try again.' },
+      HttpStatus.BAD_REQUEST,
+    );
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('verify-otp', {
-      message: 'Something went wrong.',
-    });
+    sendApiResponse(
+      res,
+      'verify-otp',
+      { message: 'Something went wrong.' },
+      HttpStatus.INTERNAL_SERVER_ERROR,
+    );
   }
 };
 
@@ -124,12 +142,12 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
   try {
     const { email } = req.query as ResetPasswordQuery;
     if (!email) {
-      res.redirect('/forgot-password');
+      sendApiRedirect(req, res, '/forgot-password');
       return;
     }
-    res.render('reset-password', { email });
+    sendApiResponse(res, 'reset-password', { email });
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('notFound');
+    sendApiResponse(res, 'notFound', {}, HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -139,25 +157,32 @@ export const resetPasswordPost = async (req: Request, res: Response): Promise<vo
     const email = req.session.userData?.email;
 
     if (!newPassword || !confirmPassword || !email) {
-      res.render('reset-password', {
-        message: 'Session expired or missing password fields.',
-        email,
-      });
+      sendApiResponse(
+        res,
+        'reset-password',
+        { message: 'Session expired or missing password fields.', email },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      res.render('reset-password', {
-        message: 'Passwords do not match.',
-        email,
-      });
+      sendApiResponse(
+        res,
+        'reset-password',
+        { message: 'Passwords do not match.', email },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
     if (newPassword.length < 6) {
-      res.render('reset-password', {
-        message: 'Password must be at least 6 characters long.',
-      });
+      sendApiResponse(
+        res,
+        'reset-password',
+        { message: 'Password must be at least 6 characters long.' },
+        HttpStatus.BAD_REQUEST,
+      );
       return;
     }
 
@@ -165,7 +190,7 @@ export const resetPasswordPost = async (req: Request, res: Response): Promise<vo
     const modifiedCount = await profileRepository.updatePasswordByEmail(email, hashedPassword);
 
     if (modifiedCount === 0) {
-      res.render('reset-password', { message: 'User not found.' });
+      sendApiResponse(res, 'reset-password', { message: 'User not found.' }, HttpStatus.NOT_FOUND);
       return;
     }
 
@@ -173,11 +198,14 @@ export const resetPasswordPost = async (req: Request, res: Response): Promise<vo
     req.session.userOtp = null;
     req.session.userData = null;
 
-    res.redirect('/login');
+    sendApiRedirect(req, res, '/login');
   } catch {
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).render('reset-password', {
-      message: 'Something went wrong.',
-    });
+    sendApiResponse(
+      res,
+      'reset-password',
+      { message: 'Something went wrong.' },
+      HttpStatus.INTERNAL_SERVER_ERROR,
+    );
   }
 };
 
@@ -426,7 +454,7 @@ export const profileImage = async (req: Request, res: Response): Promise<void> =
     if (!userId) {
       req.session.status = 'error';
       req.session.message = ERROR_MESSAGES.AUTH.SESSION_EXPIRED;
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/account');
+      sendApiRedirect(req, res, '/account', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -434,14 +462,14 @@ export const profileImage = async (req: Request, res: Response): Promise<void> =
     if (!user) {
       req.session.status = 'error';
       req.session.message = ERROR_MESSAGES.AUTH.SESSION_EXPIRED;
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/account');
+      sendApiRedirect(req, res, '/account', HttpStatus.UNAUTHORIZED);
       return;
     }
 
     if (!req.file) {
       req.session.status = 'error';
       req.session.message = 'Please upload a valid image.';
-      res.status(HttpStatus.BAD_REQUEST).redirect('/account');
+      sendApiRedirect(req, res, '/account', HttpStatus.BAD_REQUEST);
       return;
     }
 
@@ -467,14 +495,14 @@ export const profileImage = async (req: Request, res: Response): Promise<void> =
     req.session.status = 'success';
     req.session.message = 'Profile photo updated successfully!';
 
-    res.redirect('/account');
+    sendApiRedirect(req, res, '/account');
   } catch (err) {
     console.error('Upload profile image error:', err);
 
     req.session.status = 'error';
     req.session.message = 'Server error while uploading the image.';
 
-    res.status(HttpStatus.BAD_REQUEST).redirect('/account');
+    sendApiRedirect(req, res, '/account', HttpStatus.BAD_REQUEST);
   }
 };
 

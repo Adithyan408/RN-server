@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
+import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { normalizeCart } from '../../../shared/utils/cartNormal.js';
 import { calculateBestOfferPrice } from '../../../shared/utils/offer.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
@@ -15,12 +16,11 @@ export const loadCart = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = extractSessionUserId(req.session.user);
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
-    const cartDoc = await cartRepository.findByUserIdPopulated(userId);
-
+    const cartDoc = await cartRepository.findByUserId(userId);
     if (cartDoc) {
       await normalizeCart(cartDoc);
     }
@@ -63,7 +63,7 @@ export const loadCart = async (req: Request, res: Response): Promise<void> => {
 
     const addresses = await addressRepository.findAllByUserId(userId);
 
-    res.render('cart', {
+    sendApiResponse(res, 'cart', {
       cart,
       addresses,
       inactiveCount: cartDoc?.inactiveItems?.length || 0,
@@ -71,7 +71,7 @@ export const loadCart = async (req: Request, res: Response): Promise<void> => {
     });
   } catch (error) {
     console.log('Cart load error:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/notfound');
+    sendApiRedirect(req, res, '/notfound', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
@@ -183,7 +183,7 @@ export const cartRemove = async (req: Request, res: Response): Promise<void> => 
     const { id: productId } = req.query as RemoveCartQuery;
 
     if (!userId) {
-      res.status(HttpStatus.UNAUTHORIZED).redirect('/login');
+      sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
 
@@ -191,10 +191,10 @@ export const cartRemove = async (req: Request, res: Response): Promise<void> => 
       await cartRepository.removeItem(userId, productId);
     }
 
-    res.redirect('/cart');
+    sendApiRedirect(req, res, '/cart');
   } catch (error) {
     console.log('Error removing cart item:', error);
-    res.status(HttpStatus.INTERNAL_SERVER_ERROR).redirect('/cart');
+    sendApiRedirect(req, res, '/cart', HttpStatus.INTERNAL_SERVER_ERROR);
   }
 };
 
