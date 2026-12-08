@@ -2,6 +2,7 @@ import '../../../config/env.js';
 import bcrypt from 'bcrypt';
 import type { NextFunction, Request, Response } from 'express';
 import passport from '../../../config/passport.js';
+import { getClearCookieOptions } from '../../../config/session.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
 import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
@@ -322,7 +323,12 @@ export const authGoogle = (req: Request, res: Response, next: NextFunction): voi
         }
         const userWithMongoId = user as Express.User & { _id?: string };
         req.session.user = { _id: userWithMongoId._id ?? user.id };
-        res.redirect(`${clientUrl}/`);
+        req.session.save((saveErr: unknown) => {
+          if (saveErr) {
+            console.error('Session save error after OAuth:', saveErr);
+          }
+          res.redirect(`${clientUrl}/`);
+        });
       });
     },
   ) as (req: Request, res: Response, next: NextFunction) => void;
@@ -363,7 +369,7 @@ export const logoutLoad = (req: Request, res: Response): void => {
         sendApiResponse(res, 'notFound', undefined, HttpStatus.INTERNAL_SERVER_ERROR);
         return;
       }
-      res.clearCookie('user.sid');
+      res.clearCookie('user.sid', getClearCookieOptions());
       sendApiRedirect(req, res, '/');
     });
   });

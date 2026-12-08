@@ -3,6 +3,8 @@ import cors from 'cors';
 import express from 'express';
 import session from 'express-session';
 import passport from './config/passport.js';
+import { createSessionStore, isRedisReady } from './config/redis.js';
+import { getSessionCookieOptions } from './config/session.js';
 import { generateBreadcrumbs } from './middlewares/breadCrumb.js';
 import cartCountMiddleware from './middlewares/cartCounter.js';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js';
@@ -33,14 +35,6 @@ const app = express();
 // Trust first reverse proxy (Render/Nginx) so secure session cookies work behind TLS termination.
 app.set('trust proxy', 1);
 
-const isHttpsDeployment =
-  process.env.COOKIE_SECURE === 'true' ||
-  (process.env.NODE_ENV === 'production' &&
-    Boolean(
-      process.env.CLIENT_URL?.startsWith('https://') ||
-        process.env.CORS_ORIGIN?.includes('https://'),
-    ));
-
 app.use(
   cors({
     origin:
@@ -58,37 +52,31 @@ app.get('/api/health', (_req, res) => {
     success: true,
     message: 'ReadNest API is running',
     status: 'ok',
+    redis: isRedisReady() ? 'connected' : 'disconnected',
     environment: process.env.NODE_ENV ?? 'development',
     timestamp: new Date().toISOString(),
   });
 });
 
-const sessionCookieConfig = {
-  httpOnly: true,
-  secure: isHttpsDeployment,
-  sameSite: (isHttpsDeployment ? 'none' : 'lax') as 'none' | 'lax',
-};
+const userSessionMaxAge = Number(process.env.SESSION_MAX_AGE) || 24 * 60 * 60 * 1000;
+const adminSessionMaxAge = Number(process.env.ADMIN_SESSION_MAX_AGE) || 24 * 60 * 60 * 1000;
 
 const userSession = session({
   name: 'user.sid',
   secret: process.env.SESSION_SECRET || 'readnest-user-session-secret',
+  store: createSessionStore('readnest:sess:user:'),
   resave: false,
   saveUninitialized: false,
-  cookie: {
-    ...sessionCookieConfig,
-    maxAge: Number(process.env.SESSION_MAX_AGE) || 24 * 60 * 60 * 1000,
-  },
+  cookie: getSessionCookieOptions(userSessionMaxAge),
 });
 
 const adminSession = session({
   name: 'admin.sid',
   secret: process.env.ADMIN_SESSION_SECRET || 'readnest-admin-session-secret',
+  store: createSessionStore('readnest:sess:admin:'),
   resave: false,
   saveUninitialized: false,
-  cookie: {
-    ...sessionCookieConfig,
-    maxAge: Number(process.env.ADMIN_SESSION_MAX_AGE) || 24 * 60 * 60 * 1000,
-  },
+  cookie: getSessionCookieOptions(adminSessionMaxAge),
 });
 
 app.use(generateBreadcrumbs);

@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import ExcelJS from 'exceljs';
 import type { Request, Response } from 'express';
 import PDFDocument from 'pdfkit';
+import { getClearCookieOptions } from '../../../config/session.js';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
 import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
@@ -172,7 +173,7 @@ export const postLogout = (req: Request, res: Response): void => {
         sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);
         return;
       }
-      res.clearCookie('admin.sid');
+      res.clearCookie('admin.sid', getClearCookieOptions());
       sendApiRedirect(req, res, '/admin/login');
     });
   } catch (error) {
