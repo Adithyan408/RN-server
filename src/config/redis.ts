@@ -55,10 +55,19 @@ const resolveRedisUrl = (): string => {
   return DEFAULT_DEV_REDIS_URL;
 };
 
+/**
+ * node-redis rejects a client where `socket.tls` is enabled but the URL uses the plain
+ * `redis://` scheme. When TLS is requested via REDIS_TLS=true, upgrade the scheme to `rediss://`
+ * so the URL and the socket configuration always agree.
+ */
+const ensureTlsScheme = (url: string): string => url.replace(/^redis:\/\//i, 'rediss://');
+
 const buildRedisClientOptions = (): RedisClientOptions => {
-  const url = resolveRedisUrl();
+  const requestedTls = process.env.REDIS_TLS === 'true';
+  const rawUrl = resolveRedisUrl();
+  const url = requestedTls ? ensureTlsScheme(rawUrl) : rawUrl;
   const parsed = new URL(url);
-  const useTls = parsed.protocol === 'rediss:' || process.env.REDIS_TLS === 'true';
+  const useTls = parsed.protocol === 'rediss:' || requestedTls;
   const rejectUnauthorized = process.env.REDIS_TLS_REJECT_UNAUTHORIZED !== 'false';
   const connectTimeout = isProductionRuntime() ? 10_000 : 2_500;
 
