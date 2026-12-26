@@ -29,6 +29,9 @@ const blogSchema = new Schema<IBlog>(
   },
 );
 
+blogSchema.index({ isBlocked: 1, createdAt: -1 });
+blogSchema.index({ author: 1, createdAt: -1 });
+
 const Blog = mongoose.model<IBlog>('Blog', blogSchema);
 
 export default Blog;

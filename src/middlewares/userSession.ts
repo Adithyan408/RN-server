@@ -12,7 +12,10 @@ export default async function userSessionMiddleware(
     const userId = extractSessionUserId(req.session.user);
 
     if (userId) {
-      const user = await User.findById(userId).lean<UserLean>().exec();
+      const user = await User.findById(userId)
+        .select('-cart -orderHistory -searchHistory -savedBlogs -newPassword')
+        .lean<UserLean>()
+        .exec();
       res.locals.user = user ?? null;
     } else {
       res.locals.user = null;

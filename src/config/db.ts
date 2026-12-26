@@ -10,7 +10,13 @@ export const connectDB = async (): Promise<void> => {
       throw new Error('MONGODB_URI is not defined');
     }
 
-    await mongoose.connect(mongoUri);
+    await mongoose.connect(mongoUri, {
+      maxPoolSize: 20,
+      minPoolSize: 2,
+      maxIdleTimeMS: 60_000,
+      serverSelectionTimeoutMS: 5_000,
+      socketTimeoutMS: 45_000,
+    });
   } catch {
     process.exit(1);
   }

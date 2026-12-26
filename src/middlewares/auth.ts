@@ -29,7 +29,12 @@ export const userAuth = async (
       return;
     }
 
-    const user = await User.findById(userId);
+    // Reuse user loaded earlier in userSessionMiddleware to avoid a redundant DB query.
+    const localsUser = res.locals.user as { _id?: unknown; isBlocked?: boolean } | null | undefined;
+    const user =
+      localsUser && String(localsUser._id) === String(userId)
+        ? localsUser
+        : await User.findById(userId).select('_id isBlocked').lean().exec();
 
     if (!user || user.isBlocked) {
       req.session.destroy(() => {
@@ -64,7 +69,10 @@ export const adminAuth = async (
     const admin = await User.findOne({
       _id: req.session.adminData._id,
       isAdmin: true,
-    });
+    })
+      .select('_id')
+      .lean()
+      .exec();
 
     if (!admin) {
       rejectUnauthenticated(req, res, '/admin/login', 'Admin authentication required');

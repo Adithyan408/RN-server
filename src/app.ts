@@ -1,4 +1,5 @@
 import './config/env.js';
+import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
 import session from 'express-session';
@@ -35,6 +36,7 @@ const app = express();
 // Trust first reverse proxy (Render/Nginx) so secure session cookies work behind TLS termination.
 app.set('trust proxy', 1);
 
+app.use(compression());
 app.use(
   cors({
     origin:
@@ -42,6 +44,7 @@ app.use(
         ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim())
         : true,
     credentials: true,
+    maxAge: 86_400,
   }),
 );
 app.use(express.json());

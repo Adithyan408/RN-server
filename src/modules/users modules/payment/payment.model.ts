@@ -55,6 +55,9 @@ const paymentAttemptSchema = new Schema<IPaymentAttempt>(
   { timestamps: true },
 );
 
+paymentAttemptSchema.index({ user: 1, status: 1, createdAt: -1 });
+paymentAttemptSchema.index({ expiresAt: 1 });
+
 const PaymentAttempt = mongoose.model<IPaymentAttempt>(
   'paymentAttempt',
   paymentAttemptSchema,

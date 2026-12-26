@@ -26,6 +26,9 @@ const categorySchema = new Schema<ICategory>(
   { timestamps: true },
 );
 
+categorySchema.index({ categoryName: 1 });
+categorySchema.index({ isListed: 1, categoryName: 1 });
+
 const Category = mongoose.model<ICategory>('Category', categorySchema);
 
 export default Category;

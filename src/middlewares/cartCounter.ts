@@ -18,31 +18,53 @@ const cartCountMiddleware = async (
       return;
     }
 
-    const cart = await Cart.findOne({ userId }).lean().exec();
+    const cart = await Cart.findOne({ userId }).select('items.productId').lean().exec();
 
     if (!cart || !cart.items || cart.items.length === 0) {
       next();
       return;
     }
 
+    const productIds = cart.items.map((item) => item.productId).filter(Boolean);
+    if (productIds.length === 0) {
+      next();
+      return;
+    }
+
+    const listedInStockProducts = await Product.find({
+      _id: { $in: productIds },
+      isListed: { $ne: false },
+      stock: { $gt: 0 },
+    })
+      .select('_id category')
+      .lean()
+      .exec();
+
+    if (listedInStockProducts.length === 0) {
+      next();
+      return;
+    }
+
+    const categoryNames = [...new Set(listedInStockProducts.map((p) => p.category).filter(Boolean))];
+    const categories = await Category.find({
+      categoryName: { $in: categoryNames },
+    })
+      .select('categoryName isListed')
+      .lean()
+      .exec();
+
+    const categoryListedMap = new Map(
+      categories.map((cat) => [cat.categoryName, cat.isListed !== false]),
+    );
+    const availableProductIdSet = new Set(
+      listedInStockProducts
+        .filter((p) => categoryListedMap.get(p.category) !== false)
+        .map((p) => p._id.toString()),
+    );
+
     let count = 0;
-
     for (const item of cart.items) {
-      const product = await Product.findById(item.productId).lean().exec();
-      if (!product) continue;
-
-      const category = await Category.findOne({
-        categoryName: product.category,
-      })
-        .lean()
-        .exec();
-
-      const isAvailable =
-        product.isListed !== false &&
-        category?.isListed !== false &&
-        product.stock > 0;
-
-      if (isAvailable) {
+      if (item.productId && availableProductIdSet.has(item.productId.toString())) {
         count += 1;
       }
     }

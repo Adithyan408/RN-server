@@ -3,6 +3,7 @@ import type { QueryFilter } from 'mongoose';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
 import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
+import { invalidateCatalogCache } from '../../../shared/utils/catalogCache.js';
 import { bannerRepository } from './banner.repository.js';
 import type {
   BannerFormBody,
@@ -99,6 +100,7 @@ export const postBannerAdd = async (req: Request, res: Response): Promise<void> 
       endDate: new Date(endDate!),
       status: status!,
     });
+    await invalidateCatalogCache();
 
     sendApiRedirect(req, res, '/admin/banner?status=added');
   } catch {
@@ -138,6 +140,7 @@ export const postEditBanner = async (req: Request, res: Response): Promise<void>
     });
 
     if (updateBanner) {
+      await invalidateCatalogCache();
       sendApiRedirect(req, res, '/admin/banner?status=updated');
     } else {
       res
@@ -165,6 +168,7 @@ export const bannerDelete = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
+    await invalidateCatalogCache();
     sendApiRedirect(req, res, '/admin/banner?deleted=true&status=deleted');
   } catch {
     sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);

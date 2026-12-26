@@ -4,7 +4,11 @@ import type { NextFunction, Request, Response } from 'express';
 import passport from '../../../config/passport.js';
 import { getClearCookieOptions } from '../../../config/session.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
-import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
+import {
+  sanitizeUserObject,
+  sendApiRedirect,
+  sendApiResponse,
+} from '../../../shared/utils/apiResponse.js';
 import { extractSessionUserId } from '../../../shared/utils/session.js';
 import {
   generateOtp,
@@ -336,6 +340,16 @@ export const authGoogle = (req: Request, res: Response, next: NextFunction): voi
   authenticate(req, res, next);
 };
 
+export const getSessionStatus = (req: Request, res: Response): void => {
+  res.set('Cache-Control', 'private, no-store');
+  res.status(HttpStatus.OK).json({
+    success: true,
+    user: sanitizeUserObject(res.locals.user ?? null),
+    cartCount: res.locals.cartCount ?? 0,
+    authenticated: Boolean(extractSessionUserId(req.session?.user) && res.locals.user),
+  });
+};
+
 export const profileLoad = async (req: Request, res: Response): Promise<void> => {
   try {
     const message = req.session.message;
@@ -345,7 +359,7 @@ export const profileLoad = async (req: Request, res: Response): Promise<void> =>
       sendApiRedirect(req, res, '/login', HttpStatus.UNAUTHORIZED);
       return;
     }
-    const userData = await userRepository.findByIdLean(userId);
+    const userData = res.locals.user ?? (await userRepository.findByIdLean(userId));
     req.session.message = null;
     req.session.status = null;
     sendApiResponse(res, 'profile', { user: userData, message, status });

@@ -75,6 +75,10 @@ const productSchema = new Schema<IProduct>(
   { timestamps: true },
 );
 
+productSchema.index({ isListed: 1, category: 1, language: 1 });
+productSchema.index({ isListed: 1, createdAt: -1 });
+productSchema.index({ isListed: 1, stock: 1 });
+
 const Product = mongoose.model<IProduct>('Product', productSchema);
 
 export default Product;

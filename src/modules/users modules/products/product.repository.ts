@@ -19,6 +19,15 @@ export const productRepository = {
     return Product.find(filter).lean<ProductLean[]>().exec();
   },
 
+  async findHomeCardProductsLean(filter: QueryFilter<IProduct>): Promise<ProductLean[]> {
+    return Product.find(filter)
+      .select(
+        '_id productName author category language regularPrice salePrice productImage stock isListed rating offer createdAt',
+      )
+      .lean<ProductLean[]>()
+      .exec();
+  },
+
   async findStatusById(id: string | Types.ObjectId): Promise<ProductDocument | null> {
     return Product.findById(id).select('isListed stock category');
   },
@@ -42,6 +51,24 @@ export const productRepository = {
       _id: { $ne: excludeId },
       isListed: true,
     }).limit(limit);
+  },
+
+  async findSimilarLean(
+    category: string,
+    excludeId: string | Types.ObjectId,
+    limit = 4,
+  ): Promise<ProductLean[]> {
+    return Product.find({
+      category,
+      _id: { $ne: excludeId },
+      isListed: true,
+    })
+      .select(
+        '_id productName author category regularPrice salePrice productImage stock isListed rating offer',
+      )
+      .limit(limit)
+      .lean<ProductLean[]>()
+      .exec();
   },
 
   async findDistinctListedLanguages(): Promise<string[]> {
