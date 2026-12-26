@@ -53,8 +53,11 @@ passport.serializeUser((user: Express.User, done) => done(null, user.id));
 
 passport.deserializeUser(async (id: string, done) => {
   try {
-    const user = await User.findById(id);
-    done(null, user);
+    const user = await User.findById(id)
+      .select('_id name email profileImage phone isBlocked isAdmin status googleId referralCode')
+      .lean()
+      .exec();
+    done(null, (user as Express.User | null) ?? null);
   } catch (err) {
     done(err, null);
   }

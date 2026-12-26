@@ -6,6 +6,7 @@ import Razorpay from 'razorpay';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
 import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
+import { invalidateCatalogCache } from '../../../shared/utils/catalogCache.js';
 import { normalizeCoupons, type RawCouponLike } from '../../../shared/utils/couponNormal.js';
 import { calculateBestOfferPrice } from '../../../shared/utils/offer.js';
 import {
@@ -618,6 +619,7 @@ export const orderPlaced = async (req: Request, res: Response): Promise<void> =>
 
     await clearPaymentState(userId);
     await cartRepository.deleteByUserId(userId);
+    await invalidateCatalogCache();
 
     req.session.paymentSuccess = null;
     req.session.razorpayPaymentId = null;

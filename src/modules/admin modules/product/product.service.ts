@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { QueryFilter, SortOrder } from 'mongoose';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
 import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
+import { invalidateCatalogCache } from '../../../shared/utils/catalogCache.js';
 import { adminProductRepository } from './product.repository.js';
 import type {
   AdminProductFilterQuery,
@@ -125,6 +126,7 @@ export const postProducts = async (req: Request, res: Response): Promise<void> =
       ...(isbnNumber !== undefined ? { isbnNumber } : {}),
       offer: buildProductOffer(isOffer, discountValue, startDate, endDate),
     });
+    await invalidateCatalogCache();
 
     sendApiRedirect(req, res, '/admin/products?added=true&status=added');
   } catch (error) {
@@ -209,6 +211,7 @@ export const postEditProducts = async (req: Request, res: Response): Promise<voi
     };
 
     await adminProductRepository.updateById(id, updatedFields);
+    await invalidateCatalogCache();
     sendApiRedirect(req, res, '/admin/products?status=updated');
   } catch (error) {
     console.error('Update error:', error);
@@ -221,6 +224,7 @@ export const productList = async (req: Request, res: Response): Promise<void> =>
     const { id, page, search, category } = req.query as AdminProductIdQuery;
     if (id) {
       await adminProductRepository.setListedStatus(id, true);
+      await invalidateCatalogCache();
     }
 
     sendApiRedirect(
@@ -239,6 +243,7 @@ export const productUnlist = async (req: Request, res: Response): Promise<void> 
     const { id, page, search, category } = req.query as AdminProductIdQuery;
     if (id) {
       await adminProductRepository.setListedStatus(id, false);
+      await invalidateCatalogCache();
     }
 
     sendApiRedirect(
@@ -268,6 +273,7 @@ export const productDelete = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
+    await invalidateCatalogCache();
     sendApiRedirect(req, res, '/admin/products?deleted=true&status=deleted');
   } catch {
     sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);

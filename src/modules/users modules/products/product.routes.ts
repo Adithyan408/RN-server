@@ -10,7 +10,7 @@ import {
 
 export const router = express.Router();
 
-router.get('/', nocache(), loadHome);
+router.get('/', loadHome);
 router.get('/product', userAuth, getProductsDetails);
 router.get('/status/:productId', userAuth, getProductStatus);
 router.get('/live-search', userAuth, liveSearch);

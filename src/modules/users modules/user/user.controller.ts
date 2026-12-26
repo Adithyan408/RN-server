@@ -3,6 +3,7 @@ import passport from '../../../config/passport.js';
 import {
   authGoogle,
   getLogin,
+  getSessionStatus,
   getSignup,
   logoutLoad,
   notfound,
@@ -52,6 +53,10 @@ export const googleAuth = passport.authenticate('google', {
 
 export const googleAuthCallback = (req: Request, res: Response, next: NextFunction): void => {
   authGoogle(req, res, next);
+};
+
+export const sessionStatus = (req: Request, res: Response): void => {
+  getSessionStatus(req, res);
 };
 
 export const loadProfile = async (req: Request, res: Response): Promise<void> => {

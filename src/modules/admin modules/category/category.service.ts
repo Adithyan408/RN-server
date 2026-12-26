@@ -3,6 +3,7 @@ import type { QueryFilter } from 'mongoose';
 import { ERROR_MESSAGES } from '../../../shared/constants/errorMessages.js';
 import { HttpStatus } from '../../../shared/constants/httpStatus.js';
 import { sendApiRedirect, sendApiResponse } from '../../../shared/utils/apiResponse.js';
+import { invalidateCatalogCache } from '../../../shared/utils/catalogCache.js';
 import { adminCategoryRepository } from './category.repository.js';
 import type {
   AdminCategoryBody,
@@ -103,6 +104,7 @@ export const postCategory = async (req: Request, res: Response): Promise<void> =
       normalizedName,
       offer: buildOfferPayload(isOffer, discountValue, startDate, endDate),
     });
+    await invalidateCatalogCache();
 
     const limit = 4;
     const page = 1;
@@ -144,6 +146,7 @@ export const getListCategory = async (req: Request, res: Response): Promise<void
     const { id, page = '1' } = req.query as AdminCategoryIdQuery;
     if (id) {
       await adminCategoryRepository.setListedStatus(id, true);
+      await invalidateCatalogCache();
     }
     sendApiRedirect(req, res, `/admin/category?page=${page}`);
   } catch {
@@ -156,6 +159,7 @@ export const getunlistCategory = async (req: Request, res: Response): Promise<vo
     const { id, page = '1' } = req.query as AdminCategoryIdQuery;
     if (id) {
       await adminCategoryRepository.setListedStatus(id, false);
+      await invalidateCatalogCache();
     }
     sendApiRedirect(req, res, `/admin/category?page=${page}`);
   } catch {
@@ -237,6 +241,7 @@ export const postEditCategory = async (req: Request, res: Response): Promise<voi
     });
 
     if (updatedCategory) {
+      await invalidateCatalogCache();
       sendApiRedirect(req, res, '/admin/category?status=updated');
     } else {
       res
@@ -265,6 +270,7 @@ export const categoryDelete = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    await invalidateCatalogCache();
     sendApiRedirect(req, res, '/admin/category?deleted=true&status=deleted');
   } catch {
     sendApiRedirect(req, res, '/pageerror', HttpStatus.INTERNAL_SERVER_ERROR);

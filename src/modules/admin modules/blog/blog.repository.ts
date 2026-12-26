@@ -8,7 +8,7 @@ import type {
 import BlogComment from '../../users modules/blog/blogComment.model.js';
 import BlogLike from '../../users modules/blog/blogLike.model.js';
 import User from '../../users modules/user/user.model.js';
-import type { UserDocument } from '../../users modules/user/user.types.js';
+import type { UserLean } from '../../users modules/user/user.types.js';
 import type { AggregateBlogCount } from './blog.types.js';
 
 export const adminBlogRepository = {
@@ -71,8 +71,11 @@ export const adminBlogRepository = {
     return BlogComment.findByIdAndDelete(commentId);
   },
 
-  async findAllUsers(): Promise<UserDocument[]> {
-    return User.find();
+  async findAllUsers(): Promise<Pick<UserLean, '_id' | 'name' | 'email' | 'isAdmin' | 'isBlocked'>[]> {
+    return User.find()
+      .select('_id name email isAdmin isBlocked')
+      .lean<Pick<UserLean, '_id' | 'name' | 'email' | 'isAdmin' | 'isBlocked'>[]>()
+      .exec();
   },
 
   async searchBlogs(query: string): Promise<BlogLean[]> {

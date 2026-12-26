@@ -93,6 +93,9 @@ const userSchema = new Schema<IUser>(
   { timestamps: true },
 );
 
+userSchema.index({ isAdmin: 1, email: 1 });
+userSchema.index({ isBlocked: 1 });
+
 userSchema.pre('save', function () {
   if (!this.referralCode) {
     this.referralCode = this._id.toString().slice(-6).toUpperCase();

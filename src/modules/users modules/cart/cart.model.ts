@@ -26,6 +26,8 @@ const cartSchema = new Schema<ICart>({
   ],
 });
 
+cartSchema.index({ userId: 1 });
+
 const Cart = mongoose.model<ICart>('Cart', cartSchema);
 
 export default Cart;

@@ -12,6 +12,7 @@ import {
   login,
   logout,
   resendOtp,
+  sessionStatus,
   signup,
   verifyOtp,
 } from './user.controller.js';
@@ -28,6 +29,7 @@ router.post('/verify-otp', verifyOtp);
 router.post('/resend-otp', resendOtp);
 router.get('/auth/google', googleAuth);
 router.get('/auth/google/callback', googleAuthCallback);
+router.get('/auth/session', nocache(), sessionStatus);
 router.get('/account', userAuth, loadProfile);
 router.get('/logout', nocache(), logout);
 

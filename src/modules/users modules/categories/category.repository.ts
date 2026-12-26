@@ -22,4 +22,11 @@ export const categoryRepository = {
   async findListedLean(): Promise<CategoryLean[]> {
     return Category.find({ isListed: true }).lean<CategoryLean[]>().exec();
   },
+
+  async findAllForMapLean(): Promise<CategoryLean[]> {
+    return Category.find()
+      .select('_id categoryName normalizedName isListed offer')
+      .lean<CategoryLean[]>()
+      .exec();
+  },
 };
